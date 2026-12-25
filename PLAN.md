@@ -1,0 +1,100 @@
+# Plan: ci-trust
+
+Written 2026-12-25. Status: nothing built. A changed decision updates this file in the same PR.
+
+## 1. Goal
+
+Answer one question about a GitHub Actions run: **is this result evidence, or did it only look like it?**
+
+- **False green:** the check passed without testing what it claims to test.
+- **False red:** the check failed for a reason unrelated to the change.
+
+Users: maintainers of TypeScript and Python projects on GitHub Actions.
+
+**Success:** a few real problems found in other people's projects, each checked by hand, reported one at a time by a person, and accepted by the maintainers.
+
+## 2. What already exists
+
+| Tool | Covers | Leaves open |
+|---|---|---|
+| [zerocase](https://pypi.org/project/zerocase/) | Zero or all-skipped tests in one JUnit, TAP, lcov or ESLint report | Jobs that never started, history, workflow settings |
+| [neverran](https://skillsmp.com/creators/gillmacedo/neverran) | Tests that never ran, for Go | TypeScript, Python |
+| [Trunk](https://docs.trunk.io/flaky-tests/detection/skipped-test-monitor) | Skipped-test monitoring in a hosted product | Local, open-source use |
+
+Nothing here was run. zerocase was read on its own page; the other two come from earlier notes. M0 runs zerocase on our fixtures. **If it already catches the workflow-level cases, stop and contribute there instead.**
+
+So the workflow-level rules (R1 to R4) are the reason to build this. The report rules (R5, R6) are needed for a complete verdict but are not new.
+
+## 3. Rules
+
+| Rule | Fires when | Input |
+|---|---|---|
+| R1 skipped job | A job the user listed as required concluded `skipped` | GitHub API |
+| R2 hidden failure | A test step has `continue-on-error: true` or ends in `\|\| true` | Workflow file |
+| R3 fewer tests | Executed tests fell more than 30% below the median of recent default-branch runs | Reports, history |
+| R4 too fast | The test job took under 25% of the median of recent runs | GitHub API |
+| R5 nothing ran | Zero tests executed, counting skipped tests as not executed | JUnit XML |
+| R6 no report | The test job passed but the expected report is missing or unreadable | Files |
+
+R3 and R4 need at least 5 earlier runs; below that they answer "not enough history". The 30% and 25% are starting guesses, to be replaced in M4 by values measured on real runs.
+
+**Verdicts and exit codes:** `trusted` 0, `suspicious` 1 (a rule fired, with the evidence printed), `unknown` 2 (an input was missing). Unknown is never shown as trusted: that would be the bug this tool looks for.
+
+## 4. Design
+
+| Decision | Choice | Why |
+|---|---|---|
+| Language | TypeScript strict, Node 24 | Runs directly as a GitHub Action; reads reports from any language |
+| Shape | `src/rules/` (pure functions), `src/github/` (API), `src/report/` (JUnit), `src/cli.ts`, `src/action.ts` | Rules can be tested without a network |
+| History | Job times from the API; test counts from a small JSON artifact each run uploads | No server and no database |
+| Permissions | `contents: read`, `actions: read` | Nothing it does needs write access |
+| Tests | Vitest, with saved API responses and reports | Repeatable, no rate limits |
+
+The Action must run in its own final job with `if: always()` and `needs:` on the jobs it judges. Without `always()` it is skipped together with them, and a skipped job reports success.
+
+## 5. Milestones
+
+One checkbox is one PR of at most 400 changed lines. A deep clean follows every third merged PR.
+
+**M0: setup**
+- [ ] Scaffold: pnpm, TypeScript, Vitest, ESLint. `pnpm verify` runs typecheck, lint, tests, `knip` and `jscpd`, with every M0 rule listed in `docs/slop-prevention.md` turned on; Stryker runs by hand; `check.yml` installs Node and pnpm. Done when CI fails on a planted unused export and on a planted duplicate.
+- [ ] Fixtures: one saved workflow run per rule, plus three healthy ones. Run zerocase on them and record what it catches in section 2.
+
+**M1: rules that need no history**
+- [ ] JUnit reader for Vitest, Jest and pytest output, then R5 and R6.
+- [ ] R2, from the workflow file.
+- [ ] R1, from saved API responses.
+- [ ] CLI: `ci-trust check --report <file> --run <id>`, text and JSON output, exit codes.
+
+**M2: rules that need history**
+- [ ] R4, from job times.
+- [ ] R3, from uploaded count artifacts.
+
+**M3: GitHub Action**
+- [ ] `action.yml` with a job summary; `dist/` is built and CI checks that it matches the source.
+- [ ] Install it on one of the author's own repos and make a test job skip on purpose. Done when the Action turns red.
+
+**M4: measure**
+- [ ] R1, R2 and R4 on past runs of 20 public repos, read-only, with the required jobs picked by hand. Label every alert by hand and publish the false-alarm rate, whatever it is. Set the R4 threshold from half the repos and report the result on the other half.
+- [ ] R3, R5 and R6 need test reports, which most repos do not keep. Measure them on the author's own repos and on public repos that upload JUnit files, and publish how few that was.
+- [ ] Release v0.1.0 with that result in the README.
+
+**M5: false red (separate decision after v0.1.0)**
+- [ ] Rerun one failing test many times in a clean container, varying order and time. Report the failure rate and the number of runs.
+- [ ] Name a likely cause (order, time, randomness, shared state) only when changing that factor changes the result.
+
+**M6: fix with proof (separate decision after M5)**
+- [ ] Accept a proposed patch only if the test passes repeated reruns and still fails when the code under test is broken on purpose.
+
+## 6. Risks
+
+| Risk | Response |
+|---|---|
+| False alarms make people ignore it | Every alert prints its evidence; the false-alarm rate is measured before release |
+| Rerunning a stranger's tests runs a stranger's code (M5) | Disposable container, no secrets, no home folder mounted, network off after install |
+| Limited disk space on the development Mac | One container image at a time, removed after each run |
+| Maintainers are flooded with automated reports | No automated issues or PRs to other people's repos, ever |
+
+## 7. Not planned
+
+A hosted service, CI systems other than GitHub Actions, a dashboard, automatic test quarantine.
