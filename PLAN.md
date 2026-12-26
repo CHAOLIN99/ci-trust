@@ -63,7 +63,7 @@ R3 and R4 need at least 5 earlier runs; below that they answer "not enough histo
 |---|---|---|
 | Language | TypeScript strict, Node 24 | Runs directly as a GitHub Action; reads reports from any language |
 | Shape | `src/rules/` (pure functions), `src/github/` (API), `src/report/` (JUnit), `src/workflow/` (workflow file), `src/cli.ts`, `src/action.ts` | Rules can be tested without a network |
-| History | Job times from the API; test counts from a small JSON artifact each run uploads | No server and no database |
+| History | Job times from the API; test counts from the name of a small artifact each run uploads, `ci-trust-<first 8 hex digits of the job name's SHA-256>-<count>` | No server and no database; GitHub lists artifact names, so nothing is downloaded or unzipped |
 | Permissions | `contents: read`, `actions: read` | Nothing it does needs write access |
 | Network | GET requests to `api.github.com` only: the run, its jobs, its workflow file at the head commit, and the list and jobs of up to 10 earlier runs | For a pull request GitHub ran the merged version of that file, which can differ |
 | XML | `fast-xml-parser` and `fast-xml-validator`, for test reports | Node has no XML parser and a handwritten one could miscount; the parser alone accepts a file cut off halfway |
@@ -88,10 +88,12 @@ One checkbox is one PR of at most 400 changed lines. A deep clean follows every 
 
 **M2: rules that need history**
 - [x] R4, from job times.
-- [ ] R3, from uploaded count artifacts. With both, a run can be `trusted`.
+- [ ] Trial: this repo's CI uploads its report unzipped, and its count. Done when GitHub lists the count in the name and the SHA-256 of the report itself, also after a rerun.
+- [ ] R3, from up to 10 earlier default-branch runs that saved a count. A run in which a rule fired saves none, and runs from forks do not count: a fork can also have a `main`. R4 then uses the default branch too. New GET requests, approved: the repository's default branch and the artifact list of each run.
+- [ ] Tie the report to the run: its SHA-256 is that of an artifact uploaded while the test job ran. That shows this run uploaded the report, not that the tests ran in it. Whether anything may then be `trusted` is decided here.
 
 **M3: GitHub Action**
-- [ ] `action.yml` with a job summary; `dist/` is built and CI checks that it matches the source.
+- [ ] `action.yml` with a job summary; `dist/` is built and CI checks that it matches the source. Decide whether `unknown` turns the Action red: if it does, a new project never collects the 5 successful runs R4 needs.
 - [ ] Install it on one of the author's own repos and make a test job skip on purpose. Done when the Action turns red.
 
 **M4: measure**
