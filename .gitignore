@@ -4,5 +4,4 @@ coverage/
 .env.*
 .DS_Store
 .omc/
-reports/
 .stryker-tmp/

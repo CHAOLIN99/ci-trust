@@ -14,21 +14,21 @@ Slop is code, tests, docs or PR text that an agent produced, nobody fully unders
 
 ## What it looks like, and what catches it
 
-| Symptom | Caught by | Active |
-|---|---|---|
-| PR too large to review | `scripts/pr-size.sh` in CI | Yes |
-| Agent instructions grow or split into two files | `scripts/check-agent-docs.sh` | Yes |
-| Filler words in the main docs | `scripts/check.sh` | Yes |
-| Code added without its checks | `scripts/check.sh` | Yes |
-| Claims without evidence | PR template, reviewer | Yes |
-| Leftovers: unused exports, orphaned files | `knip` | Yes |
-| A second copy of an existing helper | `jscpd` | Yes |
-| Type escapes (`as any`), deep nesting | ESLint `no-explicit-any`, `complexity`, `max-depth` | Yes |
-| Tests that pass whatever the code does | Stryker, run by hand on files changed since the last deep clean | Yes |
-| Comments that repeat the code | Reviewer, deep clean | Yes |
-| Handling for cases that can't happen | Reviewer, deep clean | Yes |
-| An abstraction with one user | Reviewer, deep clean | Yes |
-| Tests that only check that a mock was called | Reviewer, deep clean | Yes |
+| Symptom | Caught by |
+|---|---|
+| PR too large to review | `scripts/pr-size.sh` in CI |
+| Agent instructions grow or split into two files | `scripts/check-agent-docs.sh` |
+| Filler words in the main docs | `scripts/check.sh` |
+| Code added without its checks | `scripts/check.sh` |
+| Claims without evidence | PR template, reviewer |
+| Leftovers: unused exports, orphaned files | `knip` |
+| A second copy of an existing helper | `jscpd` |
+| Type escapes (`as any`), deep nesting | ESLint `no-explicit-any`, `complexity`, `max-depth` |
+| Tests that pass whatever the code does | Stryker, run by hand on files changed since the last deep clean |
+| Comments that repeat the code | Reviewer, deep clean |
+| Handling for cases that can't happen | Reviewer, deep clean |
+| An abstraction with one user | Reviewer, deep clean |
+| Tests that only check that a mock was called | Reviewer, deep clean |
 
 These checks report problems; no GitHub rule blocks a merge that ignores them.
 
