@@ -1,6 +1,6 @@
 # Plan: ci-trust
 
-Written 2026-12-25. Status: nothing built. A changed decision updates this file in the same PR.
+Written 2026-12-25. Status: M0 in progress. A changed decision updates this file in the same PR.
 
 ## 1. Goal
 

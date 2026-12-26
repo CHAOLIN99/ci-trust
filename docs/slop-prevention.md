@@ -14,8 +14,6 @@ Slop is code, tests, docs or PR text that an agent produced, nobody fully unders
 
 ## What it looks like, and what catches it
 
-"M0" marks a check that starts with the first code, in the `PLAN.md` setup step.
-
 | Symptom | Caught by | Active |
 |---|---|---|
 | PR too large to review | `scripts/pr-size.sh` in CI | Yes |
@@ -23,10 +21,10 @@ Slop is code, tests, docs or PR text that an agent produced, nobody fully unders
 | Filler words in the main docs | `scripts/check.sh` | Yes |
 | Code added without its checks | `scripts/check.sh` | Yes |
 | Claims without evidence | PR template, reviewer | Yes |
-| Leftovers: unused exports, orphaned files | `knip` | M0 |
-| A second copy of an existing helper | `jscpd` | M0 |
-| Type escapes (`as any`), deep nesting | ESLint `no-explicit-any`, `complexity`, `max-depth` | M0 |
-| Tests that pass whatever the code does | Stryker, run by hand on files changed since the last deep clean | M0 |
+| Leftovers: unused exports, orphaned files | `knip` | Yes |
+| A second copy of an existing helper | `jscpd` | Yes |
+| Type escapes (`as any`), deep nesting | ESLint `no-explicit-any`, `complexity`, `max-depth` | Yes |
+| Tests that pass whatever the code does | Stryker, run by hand on files changed since the last deep clean | Yes |
 | Comments that repeat the code | Reviewer, deep clean | Yes |
 | Handling for cases that can't happen | Reviewer, deep clean | Yes |
 | An abstraction with one user | Reviewer, deep clean | Yes |
