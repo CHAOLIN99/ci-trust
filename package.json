@@ -5,6 +5,7 @@
   "description": "Finds CI runs that passed without testing anything.",
   "license": "MIT",
   "type": "module",
+  "bin": "./src/main.ts",
   "engines": {
     "node": ">=24"
   },
