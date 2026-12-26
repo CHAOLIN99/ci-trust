@@ -6,7 +6,7 @@ Agent instructions (`CLAUDE.md` is a symlink to this file). Budget: 80 lines, ch
 
 ## What is here
 
-Verdicts and their exit codes in `src/verdict.ts`. Sample runs for every rule in `tests/fixtures/` (see its README). The JUnit reader is `src/report/`; rules R5 and R6 are in `src/rules/`. No command line yet; `PLAN.md` has the order.
+Verdicts and their exit codes in `src/verdict.ts`. Sample runs for every rule in `tests/fixtures/` (see its README). The JUnit reader is `src/report/`, the workflow reader `src/workflow/`; rules R2, R5 and R6 are in `src/rules/`. No command line yet; `PLAN.md` has the order.
 
 ## Commands
 

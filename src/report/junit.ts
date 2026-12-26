@@ -5,7 +5,7 @@ import { SyntaxValidator } from 'fast-xml-validator';
 export type Report =
   | { status: 'missing' }
   | { status: 'unreadable'; reason: string }
-  | { status: 'read'; total: number; executed: number };
+  | { status: 'read'; total: number; executed: number; failed: number };
 
 // Expanding entities can hit the parser's size limit on a long failure message, and no text is read here.
 const parser = new XMLParser({ processEntities: false, ignoreAttributes: false });
@@ -35,7 +35,7 @@ export function parseJUnit(xml: string): Report {
   return { status: 'read', ...countTests(document) };
 }
 
-function countTests(node: unknown): { total: number; executed: number } {
+function countTests(node: unknown): { total: number; executed: number; failed: number } {
   const cases = children(node, 'testcase');
   const skipped = cases.filter((testCase) => children(testCase, 'skipped').length > 0).length;
   // jest-junit writes a todo test like one that ran, and only leaves it out of the suite's own total.
@@ -45,12 +45,14 @@ function countTests(node: unknown): { total: number; executed: number } {
 
   let total = cases.length;
   let executed = Math.max(0, limit - skipped);
+  let failed = cases.filter((testCase) => children(testCase, 'failure').length + children(testCase, 'error').length > 0).length;
   for (const suite of suites(node)) {
     const nested = countTests(suite);
     total += nested.total;
     executed += nested.executed;
+    failed += nested.failed;
   }
-  return { total, executed };
+  return { total, executed, failed };
 }
 
 function suites(node: unknown): unknown[] {

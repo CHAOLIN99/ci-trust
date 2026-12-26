@@ -4,14 +4,14 @@ import { parseJUnit, readReport } from '../../src/report/junit.ts';
 const fixture = (name: string) => `tests/fixtures/${name}/junit.xml`;
 
 test.each([
-  ['healthy-pytest', 20, 19],
-  ['healthy-vitest', 20, 19],
-  ['healthy-jest', 20, 19],
-  ['r2-hidden-failure', 20, 19],
-  ['r3-fewer-tests', 8, 8],
-  ['r5-nothing-ran', 20, 0],
-])('%s: %i tests, %i executed', (name, total, executed) => {
-  expect(readReport(fixture(name))).toEqual({ status: 'read', total, executed });
+  ['healthy-pytest', 20, 19, 0],
+  ['healthy-vitest', 20, 19, 0],
+  ['healthy-jest', 20, 19, 0],
+  ['r2-hidden-failure', 20, 19, 2],
+  ['r3-fewer-tests', 8, 8, 0],
+  ['r5-nothing-ran', 20, 0, 0],
+])('%s: %i tests, %i executed, %i failed', (name, total, executed, failed) => {
+  expect(readReport(fixture(name))).toEqual({ status: 'read', total, executed, failed });
 });
 
 test('a report that does not exist is missing', () => {
@@ -54,5 +54,14 @@ test.each([
   ['tags inside a comment', '<testsuite><!-- <testcase/> --><testcase/></testsuite>', 1, 1],
   ['tags quoted in a failure', '<testsuite><testcase><failure><![CDATA[<testcase/><skipped/>]]></failure></testcase></testsuite>', 1, 1],
 ])('%s', (_, xml, total, executed) => {
-  expect(parseJUnit(xml)).toEqual({ status: 'read', total, executed });
+  expect(parseJUnit(xml)).toMatchObject({ status: 'read', total, executed });
+});
+
+test.each([
+  ['a failure and an error in nested suites', '<testsuites><testsuite><testcase><failure/></testcase><testsuite><testcase><error/></testcase></testsuite></testsuite></testsuites>', 2],
+  ['one test with a failure and an error', '<testsuite><testcase><failure/><error/></testcase></testsuite>', 1],
+  ['a skipped test that also failed', '<testsuite><testcase><failure/><skipped/></testcase></testsuite>', 1],
+  ['a passed test', '<testsuite failures="1"><testcase/></testsuite>', 0],
+])('failed tests: %s', (_, xml, failed) => {
+  expect(parseJUnit(xml)).toMatchObject({ status: 'read', failed });
 });
