@@ -88,7 +88,7 @@ One checkbox is one PR of at most 400 changed lines. A deep clean follows every 
 
 **M2: rules that need history**
 - [x] R4, from job times.
-- [ ] Trial: this repo's CI uploads its report unzipped, and its count. Done when GitHub lists the count in the name and the SHA-256 of the report itself, also after a rerun.
+- [x] Trial: this repo's CI uploads its report unzipped, and its count. GitHub lists the count in the name and the SHA-256 of the report itself. A full rerun can use the same names, and the list then has only the files of the newest attempt. Not tried: rerunning only the failed jobs.
 - [ ] R3, from up to 10 earlier default-branch runs that saved a count. A run in which a rule fired saves none, and runs from forks do not count: a fork can also have a `main`. R4 then uses the default branch too. New GET requests, approved: the repository's default branch and the artifact list of each run.
 - [ ] Tie the report to the run: its SHA-256 is that of an artifact uploaded while the test job ran. That shows this run uploaded the report, not that the tests ran in it. Whether anything may then be `trusted` is decided here.
 
