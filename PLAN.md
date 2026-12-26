@@ -20,10 +20,21 @@ Users: maintainers of TypeScript and Python projects on GitHub Actions.
 | [zerocase](https://pypi.org/project/zerocase/) | Zero or all-skipped tests in one JUnit, TAP, lcov or ESLint report | Jobs that never started, history, workflow settings |
 | [neverran](https://skillsmp.com/creators/gillmacedo/neverran) | Tests that never ran, for Go | TypeScript, Python |
 | [Trunk](https://docs.trunk.io/flaky-tests/detection/skipped-test-monitor) | Skipped-test monitoring in a hosted product | Local, open-source use |
+| [alls-green](https://github.com/re-actors/alls-green) | Fails when a job in `needs:` was skipped or failed, unless allowed | What happened inside a job that passed, history |
 
-Nothing here was run. zerocase was read on its own page; the other two come from earlier notes. M0 runs zerocase on our fixtures. **If it already catches the workflow-level cases, stop and contribute there instead.**
+zerocase 0.1.7 was run on the [fixtures](tests/fixtures/README.md) on 2026-12-25; the other tools were not run; alls-green was read in its own README. zerocase ran as a final job that always runs and downloads the report.
 
-So the workflow-level rules (R1 to R4) are the reason to build this. The report rules (R5, R6) are needed for a complete verdict but are not new.
+| Fixture | zerocase | Why |
+|---|---|---|
+| Three healthy runs | passes | Correct |
+| R1 skipped job | catches, indirectly | The report is missing. It cannot say the job was skipped, and a required job that writes no report (lint, build) is invisible to it |
+| R2 hidden failure | misses | Prints "2 failed" but never judges failures. Wrapping the test command does not help: `\|\| true` hides its exit code too |
+| R3 fewer tests | only with a hand-set floor | Passes by default; caught with `--min 14` |
+| R4 too fast | misses | `--took-at-least` times only the command it wraps, against a hand-set floor. Here the test step was skipped, so a wrapper there never starts |
+| R5 nothing ran | catches | |
+| R6 no report | catches | |
+
+**Decision: build it.** The stop condition was that zerocase already catches the workflow-level cases, and it does not. What is new is R2, R4, and R3 without a number to maintain. R1 (alls-green), R5 and R6 (zerocase) are needed for a complete verdict but are not new.
 
 ## 3. Rules
 
@@ -58,7 +69,7 @@ One checkbox is one PR of at most 400 changed lines. A deep clean follows every 
 
 **M0: setup**
 - [x] Scaffold: pnpm, TypeScript, Vitest, ESLint. `pnpm verify` runs typecheck, lint, tests, `knip` and `jscpd`, with every M0 rule listed in `docs/slop-prevention.md` turned on; Stryker runs by hand; `check.yml` installs Node and pnpm. Done when CI fails on a planted unused export and on a planted duplicate.
-- [ ] Fixtures: one saved workflow run per rule, plus three healthy ones. Run zerocase on them and record what it catches in section 2.
+- [x] Fixtures: one saved workflow run per rule, plus three healthy ones. Run zerocase on them and record what it catches in section 2.
 
 **M1: rules that need no history**
 - [ ] JUnit reader for Vitest, Jest and pytest output, then R5 and R6.

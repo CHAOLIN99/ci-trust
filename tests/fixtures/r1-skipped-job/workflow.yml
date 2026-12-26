@@ -1,0 +1,25 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      src: ${{ steps.diff.outputs.src }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: diff
+        run: sh scripts/changed.sh
+  test:
+    needs: changes
+    if: needs.changes.outputs.src == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+      - run: pip install -r requirements.txt
+      - name: Test
+        run: pytest --junitxml=junit.xml
+      - uses: actions/upload-artifact@v6
+        with:
+          name: junit
+          path: junit.xml

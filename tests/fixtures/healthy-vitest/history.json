@@ -1,0 +1,77 @@
+[
+  {
+    "jobs": [
+      {
+        "id": 1000,
+        "run_id": 100,
+        "run_attempt": 1,
+        "name": "test",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-12-01T10:00:05Z",
+        "completed_at": "2026-12-01T10:01:06Z"
+      }
+    ],
+    "executed": 19
+  },
+  {
+    "jobs": [
+      {
+        "id": 1010,
+        "run_id": 101,
+        "run_attempt": 1,
+        "name": "test",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-12-02T10:00:05Z",
+        "completed_at": "2026-12-02T10:01:03Z"
+      }
+    ],
+    "executed": 19
+  },
+  {
+    "jobs": [
+      {
+        "id": 1020,
+        "run_id": 102,
+        "run_attempt": 1,
+        "name": "test",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-12-03T10:00:05Z",
+        "completed_at": "2026-12-03T10:01:11Z"
+      }
+    ],
+    "executed": 19
+  },
+  {
+    "jobs": [
+      {
+        "id": 1030,
+        "run_id": 103,
+        "run_attempt": 1,
+        "name": "test",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-12-04T10:00:05Z",
+        "completed_at": "2026-12-04T10:01:05Z"
+      }
+    ],
+    "executed": 19
+  },
+  {
+    "jobs": [
+      {
+        "id": 1040,
+        "run_id": 104,
+        "run_attempt": 1,
+        "name": "test",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-12-05T10:00:05Z",
+        "completed_at": "2026-12-05T10:01:08Z"
+      }
+    ],
+    "executed": 19
+  }
+]
