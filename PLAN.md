@@ -1,6 +1,6 @@
 # Plan: ci-trust
 
-Written 2026-12-25. Status: nothing built. A changed decision updates this file in the same PR.
+Written 2026-12-25. Status: M0 in progress. A changed decision updates this file in the same PR.
 
 ## 1. Goal
 
@@ -57,7 +57,7 @@ The Action must run in its own final job with `if: always()` and `needs:` on the
 One checkbox is one PR of at most 400 changed lines. A deep clean follows every third merged PR.
 
 **M0: setup**
-- [ ] Scaffold: pnpm, TypeScript, Vitest, ESLint. `pnpm verify` runs typecheck, lint, tests, `knip` and `jscpd`, with every M0 rule listed in `docs/slop-prevention.md` turned on; Stryker runs by hand; `check.yml` installs Node and pnpm. Done when CI fails on a planted unused export and on a planted duplicate.
+- [x] Scaffold: pnpm, TypeScript, Vitest, ESLint. `pnpm verify` runs typecheck, lint, tests, `knip` and `jscpd`, with every M0 rule listed in `docs/slop-prevention.md` turned on; Stryker runs by hand; `check.yml` installs Node and pnpm. Done when CI fails on a planted unused export and on a planted duplicate.
 - [ ] Fixtures: one saved workflow run per rule, plus three healthy ones. Run zerocase on them and record what it catches in section 2.
 
 **M1: rules that need no history**

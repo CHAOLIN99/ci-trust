@@ -6,12 +6,13 @@ Agent instructions (`CLAUDE.md` is a symlink to this file). Budget: 80 lines, ch
 
 ## What is here
 
-Planning docs and repo checks. No tool code yet: `src/` starts with `PLAN.md` M0.
+Verdicts and their exit codes in `src/verdict.ts`. No rules and no command line yet; `PLAN.md` has the order.
 
 ## Commands
 
 ```bash
-sh scripts/check.sh            # THE check. Run before saying "done"; CI runs the same. From M0 it also runs pnpm verify.
+sh scripts/check.sh            # THE check. Run before saying "done"; CI runs the same. Includes pnpm verify.
+pnpm mutate                    # Stryker, by hand: do the tests notice broken code?
 sh scripts/pr-size.sh          # changed lines against origin/main, limit 400
 sh scripts/deep-clean-due.sh   # merged PRs since the last deep clean
 ```
