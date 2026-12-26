@@ -23,9 +23,13 @@ export function readJobs(response: unknown): RunJobs {
   return { status: 'read', jobs: jobs.map((job) => ({ name: job.name, conclusion: job.conclusion, seconds: seconds(job) })) };
 }
 
+export function jobsNamed(run: RunJobs, name: string): Job[] {
+  return run.status === 'read' ? run.jobs.filter((job) => job.name === name) : [];
+}
+
 /** The job with this name, unless several share it: then nothing tells which one is meant. */
 export function onlyJob(run: RunJobs, name: string): Job | undefined {
-  const [job, ...others] = run.status === 'read' ? run.jobs.filter((candidate) => candidate.name === name) : [];
+  const [job, ...others] = jobsNamed(run, name);
   return others.length === 0 ? job : undefined;
 }
 

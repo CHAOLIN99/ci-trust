@@ -4,10 +4,13 @@ import { main } from '../src/cli.ts';
 import type { Get } from '../src/github/run.ts';
 
 const RUN = '/repos/me/app/actions/runs/200';
+const JOBS = `${RUN}/attempts/2/jobs?per_page=100&page=`;
+const WORKFLOW = '/repos/me/app/contents/.github/workflows/ci.yml?ref=abc';
 const EARLIER = '/repos/me/app/actions/workflows/7/runs?status=success&per_page=10&created=%3C2026-12-10T10%3A00%3A00Z';
 const run = { id: 200, run_attempt: 2, path: '.github/workflows/ci.yml', head_sha: 'abc', workflow_id: 7, created_at: '2026-12-10T10:00:00Z' };
-const HISTORY = 'not proven: number of tests: not compared with earlier runs';
+const NO_COUNT = 'not proven: number of tests: not compared with earlier runs';
 const NO_TIME = 'not proven: job time: the run does not have exactly one finished test job';
+const FOUR_RUNS = 'job time: not enough history, 4 of 5 earlier runs';
 const folder = (fixture: string) => `tests/fixtures/${fixture}`;
 const file = (fixture: string, name: string) => readFileSync(`${folder(fixture)}/${name}`, 'utf8');
 
@@ -19,12 +22,13 @@ const earlier = (runs: typeof history) => ({
     JSON.stringify({ total_count: jobs.length, jobs }),
   ])),
 });
+const earlierWith = (job: Record<string, unknown>) => earlier(history.with(0, { jobs: [{ run_id: 9, ...job }] }));
 
 function github(fixture: string, changes: Record<string, string> = {}): Get {
   const bodies: Record<string, string> = {
     [RUN]: JSON.stringify(run),
-    [`${RUN}/attempts/2/jobs?per_page=100&page=1`]: file(fixture, 'jobs.json'),
-    '/repos/me/app/contents/.github/workflows/ci.yml?ref=abc': file(fixture, 'workflow.yml'),
+    [`${JOBS}1`]: file(fixture, 'jobs.json'),
+    [WORKFLOW]: file(fixture, 'workflow.yml'),
     ...earlier(history),
     ...changes,
   };
@@ -41,12 +45,12 @@ const args = (fixture: string, ...more: string[]) => [
 const TIMES = { started_at: '2026-12-10T10:00:05Z', completed_at: '2026-12-10T10:01:05Z' };
 type Job = [name: string, conclusion: string | null];
 const page = (number: number, total: number, ...list: Job[]) => ({
-  [`${RUN}/attempts/2/jobs?per_page=100&page=${String(number)}`]: JSON.stringify({ total_count: total, jobs: list.map(([name, conclusion]) => ({ name, conclusion, ...(conclusion && TIMES) })) }),
+  [JOBS + String(number)]: JSON.stringify({ total_count: total, jobs: list.map(([name, conclusion]) => ({ name, conclusion, ...(conclusion && TIMES) })) }),
 });
 const jobs = (...list: Job[]) => page(1, list.length, ...list);
 
 test.each(['healthy-pytest', 'healthy-vitest', 'healthy-jest', 'r3-fewer-tests'])('%s: only the number of tests is not proven', async (fixture) => {
-  expect(await main(args(fixture), github(fixture))).toEqual({ output: `unknown\n${HISTORY}`, code: 2 });
+  expect(await main(args(fixture), github(fixture))).toEqual({ output: `unknown\n${NO_COUNT}`, code: 2 });
 });
 
 test.each([
@@ -64,7 +68,7 @@ test.each([
 
 test('text output lists the findings and what was not proven', async () => {
   expect((await main(args('r1-skipped-job'), github('r1-skipped-job'))).output).toBe(
-    ['suspicious', 'R1: skipped, which GitHub reports as success: "test"', 'R4: the test job took 0 s, under 25% of 61 s, the median of 5 earlier runs', 'not proven: report: missing', HISTORY].join('\n'),
+    ['suspicious', 'R1: skipped, which GitHub reports as success: "test"', 'R4: the test job took 0 s, under 25% of 61 s, the median of 5 earlier runs', 'not proven: report: missing', NO_COUNT].join('\n'),
   );
 });
 
@@ -73,17 +77,17 @@ test.each([
   ['a job has not finished', jobs(['test', null]), `required job "test" has not finished\n${NO_TIME}`],
   ['one of two jobs with the name failed', jobs(['test', 'success'], ['test', 'failure']), `required job "test" concluded failure\n${NO_TIME}`],
   ['two jobs have the name', jobs(['test', 'success'], ['test', 'success']), NO_TIME.replace('not proven: ', '')],
-  ['only 4 earlier runs exist', earlier(history.slice(1)), 'job time: not enough history, 4 of 5 earlier runs'],
-  ['an earlier run skipped the job', earlier(history.with(0, { jobs: [{ run_id: 9, name: 'test', conclusion: 'skipped', ...TIMES }] })), 'job time: not enough history, 4 of 5 earlier runs'],
-  ['an earlier run has no such job', earlier(history.with(0, { jobs: [{ run_id: 9, name: 'build', conclusion: 'success', ...TIMES }] })), 'job time: not enough history, 4 of 5 earlier runs'],
-  ['an earlier run has no job times', earlier(history.with(0, { jobs: [{ run_id: 9, name: 'test', conclusion: 'success' }] })), 'job time: not enough history, 4 of 5 earlier runs'],
+  ['only 4 earlier runs exist', earlier(history.slice(1)), FOUR_RUNS],
+  ['an earlier run skipped the job', earlierWith({ name: 'test', conclusion: 'skipped', ...TIMES }), FOUR_RUNS],
+  ['an earlier run has no such job', earlierWith({ name: 'build', conclusion: 'success', ...TIMES }), FOUR_RUNS],
+  ['an earlier run has no job times', earlierWith({ name: 'test', conclusion: 'success' }), FOUR_RUNS],
   ['the list of earlier runs is an error', { [EARLIER]: '{"message":"no"}' }, 'earlier runs: not a list of runs'],
   ['an earlier run cannot be loaded', { [EARLIER]: '{"workflow_runs":[{"id":9,"run_attempt":3}]}' }, 'earlier runs: Error: 404 /repos/me/app/actions/runs/9/attempts/3/jobs?per_page=100&page=1'],
-  ['the workflow file has no such job', { '/repos/me/app/contents/.github/workflows/ci.yml?ref=abc': 'jobs: {}' }, 'workflow file: not exactly one job "test" with steps in the workflow'],
-  ['the job list is an error', { [`${RUN}/attempts/2/jobs?per_page=100&page=1`]: '{"message":"no"}' }, `job list: not a list of jobs\n${NO_TIME}`],
+  ['the workflow file has no such job', { [WORKFLOW]: 'jobs: {}' }, 'workflow file: not exactly one job "test" with steps in the workflow'],
+  ['the job list is an error', { [`${JOBS}1`]: '{"message":"no"}' }, `job list: not a list of jobs\n${NO_TIME}`],
   ['a page is missing', { ...page(1, 2, ['test', 'success']), ...page(2, 2) }, `job list: the response has 1 of 2 jobs\n${NO_TIME}`],
 ])('unknown when %s', async (_, changes, reason) => {
-  const output = `unknown\nnot proven: ${reason}\n${HISTORY}`;
+  const output = `unknown\nnot proven: ${reason}\n${NO_COUNT}`;
   expect(await main(args('healthy-jest'), github('healthy-jest', changes))).toEqual({ output, code: 2 });
 });
 
@@ -107,7 +111,7 @@ test('a skipped job is found although the workflow file is gone', async () => {
 });
 
 test('unknown when GitHub cannot be reached', async () => {
-  const output = `unknown\nnot proven: job list: Error: offline\nnot proven: workflow file: Error: offline\n${NO_TIME}\n${HISTORY}`;
+  const output = `unknown\nnot proven: job list: Error: offline\nnot proven: workflow file: Error: offline\n${NO_TIME}\n${NO_COUNT}`;
   expect(await main(args('healthy-jest'), () => Promise.reject(new Error('offline')))).toEqual({ output, code: 2 });
 });
 
@@ -121,7 +125,7 @@ test('unknown when the report cannot be read and the job did not pass', async ()
 test('--require adds jobs, and a repeated name counts once', async () => {
   const more = ['--require', 'lint', '--require', 'lint', '--require', 'test'];
   expect((await main(args('healthy-jest', ...more), github('healthy-jest'))).output).toBe(
-    `unknown\nnot proven: required job "lint" is not in the run\n${HISTORY}`,
+    `unknown\nnot proven: required job "lint" is not in the run\n${NO_COUNT}`,
   );
 });
 
@@ -139,7 +143,7 @@ test('text from strangers cannot pass a runner command', async () => {
   const get = github('healthy-jest', jobs(['test', 'x\r\n::error::owned\u2028\u202e##[error]']));
   const { output } = await main(args('healthy-jest'), get);
   expect((await main(args('healthy-jest', '--json'), get)).output).toContain('"required job \\"test\\" concluded x ::error::owned # #[error]"');
-  expect(output).toBe('unknown\nnot proven: required job "test" concluded x ::error::owned # #[error]\n' + HISTORY);
+  expect(output).toBe('unknown\nnot proven: required job "test" concluded x ::error::owned # #[error]\n' + NO_COUNT);
 });
 
 test.each([
