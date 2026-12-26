@@ -63,6 +63,7 @@ R3 and R4 need at least 5 earlier runs; below that they answer "not enough histo
 | Shape | `src/rules/` (pure functions), `src/github/` (API), `src/report/` (JUnit), `src/workflow/` (workflow file), `src/cli.ts`, `src/action.ts` | Rules can be tested without a network |
 | History | Job times from the API; test counts from a small JSON artifact each run uploads | No server and no database |
 | Permissions | `contents: read`, `actions: read` | Nothing it does needs write access |
+| Network | GET requests to `api.github.com` only: the run, its jobs, and its workflow file at the head commit | For a pull request GitHub ran the merged version of that file, which can differ |
 | XML | `fast-xml-parser` and `fast-xml-validator`, for test reports | Node has no XML parser and a handwritten one could miscount; the parser alone accepts a file cut off halfway |
 | YAML | `yaml` | Node has no YAML parser; this one has no dependencies of its own |
 | Tests | Vitest, with saved API responses and reports | Repeatable, no rate limits |
@@ -81,11 +82,11 @@ One checkbox is one PR of at most 400 changed lines. A deep clean follows every 
 - [x] JUnit reader for Vitest, Jest and pytest output, then R5 and R6.
 - [x] R2, from the workflow file and the report.
 - [x] R1, from saved API responses.
-- [ ] CLI: `ci-trust check --report <file> --run <id> --require <job>` (repeatable), text and JSON output, exit codes. The verdict is at best `unknown` unless the report, the workflow file and the whole job list were read, at least one job is required, and for every required name the list has at least one job and all jobs with that name concluded `success` or `skipped`. A required `test (3.12)` or `call / test` may be absent when the whole matrix or called workflow was skipped (not verified; check in M3). An `unreadable` reason can quote a stranger's file over several lines: escape it before printing.
+- [x] CLI: `ci-trust check --repo <owner/name> --run <id> --report <file> --test-job <name>`, with `--require <job>` (repeatable) and `--json`. `--test-job` names the job that wrote the report and is always required. The verdict is at best `unknown` unless the report, the workflow file and the whole job list were read, and for every required name the list has at least one job and all jobs with that name concluded `success` or `skipped`. Until R3 and R4 exist nothing is `trusted`, because history was not compared. Known gap: nothing shows that the report came from this run, which must be settled before anything is `trusted`. A required `test (3.12)` or `call / test` may be absent when the whole matrix or called workflow was skipped (not verified; check in M3).
 
 **M2: rules that need history**
 - [ ] R4, from job times.
-- [ ] R3, from uploaded count artifacts.
+- [ ] R3, from uploaded count artifacts. With both, a run can be `trusted`.
 
 **M3: GitHub Action**
 - [ ] `action.yml` with a job summary; `dist/` is built and CI checks that it matches the source.
