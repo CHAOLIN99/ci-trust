@@ -41,7 +41,7 @@ zerocase 0.1.7 was run on the [fixtures](tests/fixtures/README.md) on 2026-12-25
 | Rule | Fires when | Input |
 |---|---|---|
 | R1 skipped job | A job the user listed as required concluded `skipped` | GitHub API |
-| R2 hidden failure | A test step has `continue-on-error: true` or ends in `\|\| true` | Workflow file |
+| R2 hidden failure | A test step has `continue-on-error: true` or ends in `\|\| true`, or the test job passed while its report lists failed tests | Workflow file, JUnit XML |
 | R3 fewer tests | Executed tests fell more than 30% below the median of recent default-branch runs | Reports, history |
 | R4 too fast | The test job took under 25% of the median of recent runs | GitHub API |
 | R5 nothing ran | Zero tests executed, counting skipped tests as not executed | JUnit XML |
@@ -51,6 +51,8 @@ R3 and R4 need at least 5 earlier runs; below that they answer "not enough histo
 
 **Executed** means the report does not mark the test as skipped or todo. A test that broke in setup or import still counts: reports do not reliably tell it apart, and it turns the job red. A hidden red job is R2's subject.
 
+**Test step** (R2) means a step whose command calls pytest, Vitest, Jest or a package manager's test script, directly or through a launcher such as `npx` or `uv run`. A custom script such as `./ci.sh` is not recognized; its failed tests are found only if the report lists them. jest-junit leaves out a test file that failed to load unless `reportTestSuiteErrors` is on. `continue-on-error` counts only when it is literally `true`: an expression cannot be evaluated from the file. Known gaps, to be measured in M4: a later step that checks the outcome itself still raises an alarm, and `continue-on-error` on the whole job is not looked at.
+
 **Verdicts and exit codes:** `trusted` 0, `suspicious` 1 (a rule fired, with the evidence printed), `unknown` 2 (an input was missing). Unknown is never shown as trusted: that would be the bug this tool looks for.
 
 ## 4. Design
@@ -58,10 +60,11 @@ R3 and R4 need at least 5 earlier runs; below that they answer "not enough histo
 | Decision | Choice | Why |
 |---|---|---|
 | Language | TypeScript strict, Node 24 | Runs directly as a GitHub Action; reads reports from any language |
-| Shape | `src/rules/` (pure functions), `src/github/` (API), `src/report/` (JUnit), `src/cli.ts`, `src/action.ts` | Rules can be tested without a network |
+| Shape | `src/rules/` (pure functions), `src/github/` (API), `src/report/` (JUnit), `src/workflow/` (workflow file), `src/cli.ts`, `src/action.ts` | Rules can be tested without a network |
 | History | Job times from the API; test counts from a small JSON artifact each run uploads | No server and no database |
 | Permissions | `contents: read`, `actions: read` | Nothing it does needs write access |
-| XML | `fast-xml-parser` and `fast-xml-validator`, the only direct runtime dependencies | Node has no XML parser and a handwritten one could miscount; the parser alone accepts a file cut off halfway |
+| XML | `fast-xml-parser` and `fast-xml-validator`, for test reports | Node has no XML parser and a handwritten one could miscount; the parser alone accepts a file cut off halfway |
+| YAML | `yaml` | Node has no YAML parser; this one has no dependencies of its own |
 | Tests | Vitest, with saved API responses and reports | Repeatable, no rate limits |
 
 The Action must run in its own final job with `if: always()` and `needs:` on the jobs it judges. Without `always()` it is skipped together with them, and a skipped job reports success.
@@ -76,9 +79,9 @@ One checkbox is one PR of at most 400 changed lines. A deep clean follows every 
 
 **M1: rules that need no history**
 - [x] JUnit reader for Vitest, Jest and pytest output, then R5 and R6.
-- [ ] R2, from the workflow file.
+- [x] R2, from the workflow file and the report.
 - [ ] R1, from saved API responses.
-- [ ] CLI: `ci-trust check --report <file> --run <id>`, text and JSON output, exit codes. The verdict is at best `unknown` unless the report was read.
+- [ ] CLI: `ci-trust check --report <file> --run <id>`, text and JSON output, exit codes. The verdict is at best `unknown` unless the report and the workflow file were read. An `unreadable` reason can quote a stranger's file over several lines: escape it before printing.
 
 **M2: rules that need history**
 - [ ] R4, from job times.

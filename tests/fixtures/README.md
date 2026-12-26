@@ -6,7 +6,7 @@ Each folder is one finished run of a workflow whose required job is `test`. Ever
 |---|---|---|
 | `healthy-pytest`, `healthy-vitest`, `healthy-jest` | nothing | 19 of 20 tests ran, 1 skipped |
 | `r1-skipped-job` | R1, R4 | `if:` skipped the test job, so it also took 0 s |
-| `r2-hidden-failure` | R2 | 2 tests failed under `continue-on-error: true` |
+| `r2-hidden-failure` | R2 | 2 tests failed under `continue-on-error: true`; the report lists them |
 | `r3-fewer-tests` | R3 | Only one test file ran: 8 tests, median 19 |
 | `r4-too-fast` | R4 | The test step was skipped and an old report came from the cache: 9 s, median 61 s |
 | `r5-nothing-ran` | R5, R3 | All 20 tests skipped, so 0 is also far below the median |

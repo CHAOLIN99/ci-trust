@@ -191,6 +191,9 @@ importers:
       fast-xml-validator:
         specifier: ^1.4.4
         version: 1.4.4
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
     devDependencies:
       '@eslint/js':
         specifier: ^10.0.1
