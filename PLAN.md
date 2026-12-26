@@ -80,8 +80,8 @@ One checkbox is one PR of at most 400 changed lines. A deep clean follows every 
 **M1: rules that need no history**
 - [x] JUnit reader for Vitest, Jest and pytest output, then R5 and R6.
 - [x] R2, from the workflow file and the report.
-- [ ] R1, from saved API responses.
-- [ ] CLI: `ci-trust check --report <file> --run <id>`, text and JSON output, exit codes. The verdict is at best `unknown` unless the report and the workflow file were read. An `unreadable` reason can quote a stranger's file over several lines: escape it before printing.
+- [x] R1, from saved API responses.
+- [ ] CLI: `ci-trust check --report <file> --run <id> --require <job>` (repeatable), text and JSON output, exit codes. The verdict is at best `unknown` unless the report, the workflow file and the whole job list were read, at least one job is required, and for every required name the list has at least one job and all jobs with that name concluded `success` or `skipped`. A required `test (3.12)` or `call / test` may be absent when the whole matrix or called workflow was skipped (not verified; check in M3). An `unreadable` reason can quote a stranger's file over several lines: escape it before printing.
 
 **M2: rules that need history**
 - [ ] R4, from job times.
