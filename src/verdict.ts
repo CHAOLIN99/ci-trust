@@ -5,3 +5,4 @@ const EXIT_CODES: Record<Verdict, number> = { trusted: 0, suspicious: 1, unknown
 export function exitCode(verdict: Verdict): number {
   return EXIT_CODES[verdict];
 }
+export const neverUsed = 1;
