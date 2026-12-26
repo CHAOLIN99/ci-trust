@@ -1,0 +1,58 @@
+import { expect, test } from 'vitest';
+import { parseJUnit, readReport } from '../../src/report/junit.ts';
+
+const fixture = (name: string) => `tests/fixtures/${name}/junit.xml`;
+
+test.each([
+  ['healthy-pytest', 20, 19],
+  ['healthy-vitest', 20, 19],
+  ['healthy-jest', 20, 19],
+  ['r2-hidden-failure', 20, 19],
+  ['r3-fewer-tests', 8, 8],
+  ['r5-nothing-ran', 20, 0],
+])('%s: %i tests, %i executed', (name, total, executed) => {
+  expect(readReport(fixture(name))).toEqual({ status: 'read', total, executed });
+});
+
+test('a report that does not exist is missing', () => {
+  expect(readReport(fixture('r6-no-report'))).toEqual({ status: 'missing' });
+});
+
+test('a path that is not a file is unreadable, not missing', () => {
+  expect(readReport('tests/fixtures')).toMatchObject({ status: 'unreadable', reason: expect.stringContaining('EISDIR') as string });
+});
+
+test.each([
+  ['an empty file', '', /Start tag expected/],
+  ['a file cut off halfway', '<testsuite><testcase name="a"/>', /Unclosed tag/],
+  ['nesting past the parser limit', '<testsuite>'.repeat(500) + '</testsuite>'.repeat(500), /nested/],
+  ['XML that is not JUnit', '<html><testcase/></html>', /not a JUnit report/],
+])('%s is unreadable', (_, xml, reason) => {
+  expect(parseJUnit(xml)).toEqual({ status: 'unreadable', reason: expect.stringMatching(reason) as string });
+});
+
+test.each([
+  ['an empty suite', '<testsuites/>', 0, 0],
+  ['totals that do not match the elements', '<testsuite tests="50"><testcase/></testsuite>', 1, 1],
+  [
+    'Jest todo tests, as jest-junit writes them',
+    '<testsuites tests="0"><testsuite tests="0" skipped="0"><testcase name="a" time="0"></testcase><testcase name="b" time="0"></testcase></testsuite></testsuites>',
+    2,
+    0,
+  ],
+  ['a skipped, a todo and a passed Jest test', '<testsuite tests="2"><testcase><skipped/></testcase><testcase/><testcase/></testsuite>', 3, 1],
+  ['more skipped tests than the total claims', '<testsuites><testsuite tests="0"><testcase><skipped/></testcase></testsuite><testsuite><testcase/></testsuite></testsuites>', 2, 1],
+  ['a total that is not a number', '<testsuite tests="many"><testcase/></testsuite>', 1, 1],
+  ['nested suites', '<testsuites><testsuite><testsuite><testcase/></testsuite><testcase/></testsuite></testsuites>', 2, 2],
+  ['a skipped test that also failed', '<testsuite><testcase><failure/><skipped/></testcase></testsuite>', 1, 0],
+  [
+    'a failure message full of entities',
+    `<!DOCTYPE a [<!ENTITY b "${'x'.repeat(500)}">]><testsuite><testcase><failure>${'&b;'.repeat(5000)}</failure></testcase></testsuite>`,
+    1,
+    1,
+  ],
+  ['tags inside a comment', '<testsuite><!-- <testcase/> --><testcase/></testsuite>', 1, 1],
+  ['tags quoted in a failure', '<testsuite><testcase><failure><![CDATA[<testcase/><skipped/>]]></failure></testcase></testsuite>', 1, 1],
+])('%s', (_, xml, total, executed) => {
+  expect(parseJUnit(xml)).toEqual({ status: 'read', total, executed });
+});

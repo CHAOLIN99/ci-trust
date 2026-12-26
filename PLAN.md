@@ -1,6 +1,6 @@
 # Plan: ci-trust
 
-Written 2026-12-25. Status: M0 in progress. A changed decision updates this file in the same PR.
+Written 2026-12-25. Status: M1 in progress. A changed decision updates this file in the same PR.
 
 ## 1. Goal
 
@@ -49,6 +49,8 @@ zerocase 0.1.7 was run on the [fixtures](tests/fixtures/README.md) on 2026-12-25
 
 R3 and R4 need at least 5 earlier runs; below that they answer "not enough history". The 30% and 25% are starting guesses, to be replaced in M4 by values measured on real runs.
 
+**Executed** means the report does not mark the test as skipped or todo. A test that broke in setup or import still counts: reports do not reliably tell it apart, and it turns the job red. A hidden red job is R2's subject.
+
 **Verdicts and exit codes:** `trusted` 0, `suspicious` 1 (a rule fired, with the evidence printed), `unknown` 2 (an input was missing). Unknown is never shown as trusted: that would be the bug this tool looks for.
 
 ## 4. Design
@@ -59,6 +61,7 @@ R3 and R4 need at least 5 earlier runs; below that they answer "not enough histo
 | Shape | `src/rules/` (pure functions), `src/github/` (API), `src/report/` (JUnit), `src/cli.ts`, `src/action.ts` | Rules can be tested without a network |
 | History | Job times from the API; test counts from a small JSON artifact each run uploads | No server and no database |
 | Permissions | `contents: read`, `actions: read` | Nothing it does needs write access |
+| XML | `fast-xml-parser` and `fast-xml-validator`, the only direct runtime dependencies | Node has no XML parser and a handwritten one could miscount; the parser alone accepts a file cut off halfway |
 | Tests | Vitest, with saved API responses and reports | Repeatable, no rate limits |
 
 The Action must run in its own final job with `if: always()` and `needs:` on the jobs it judges. Without `always()` it is skipped together with them, and a skipped job reports success.
@@ -72,10 +75,10 @@ One checkbox is one PR of at most 400 changed lines. A deep clean follows every 
 - [x] Fixtures: one saved workflow run per rule, plus three healthy ones. Run zerocase on them and record what it catches in section 2.
 
 **M1: rules that need no history**
-- [ ] JUnit reader for Vitest, Jest and pytest output, then R5 and R6.
+- [x] JUnit reader for Vitest, Jest and pytest output, then R5 and R6.
 - [ ] R2, from the workflow file.
 - [ ] R1, from saved API responses.
-- [ ] CLI: `ci-trust check --report <file> --run <id>`, text and JSON output, exit codes.
+- [ ] CLI: `ci-trust check --report <file> --run <id>`, text and JSON output, exit codes. The verdict is at best `unknown` unless the report was read.
 
 **M2: rules that need history**
 - [ ] R4, from job times.

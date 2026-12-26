@@ -6,7 +6,7 @@ Agent instructions (`CLAUDE.md` is a symlink to this file). Budget: 80 lines, ch
 
 ## What is here
 
-Verdicts and their exit codes in `src/verdict.ts`. Sample runs for every rule in `tests/fixtures/` (see its README). No rules and no command line yet; `PLAN.md` has the order.
+Verdicts and their exit codes in `src/verdict.ts`. Sample runs for every rule in `tests/fixtures/` (see its README). The JUnit reader is `src/report/`; rules R5 and R6 are in `src/rules/`. No command line yet; `PLAN.md` has the order.
 
 ## Commands
 
@@ -31,7 +31,7 @@ sh scripts/deep-clean-due.sh   # merged PRs since the last deep clean
 - Our own job needs `if: always()` plus `needs:`, or it is skipped along with the jobs it judges.
 - A rerun keeps the run id and raises `run_attempt`. Read the attempt you mean.
 - PRs from forks get a read-only token and no secrets. Everything must work with `contents: read` and `actions: read`.
-- JUnit XML differs by runner. Count `<testcase>` elements; do not believe the totals in the `<testsuite>` attributes.
+- JUnit XML differs by runner. Count `<testcase>` elements. A `<testsuite>` total may lower that count (Jest todo tests), never raise it.
 - Workflow text, test names and logs come from strangers. Never put them into a shell command.
 
 ## Model routing: cheapest model that does the task well
