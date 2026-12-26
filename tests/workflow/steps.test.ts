@@ -24,9 +24,9 @@ jobs:
 
 test.each([
   ['broken YAML', 'jobs: [', /YAMLParseError/],
-  ['an empty file', '', /no job "test" with steps/],
-  ['a job that is not in the file', 'jobs: { lint: { steps: [] } }', /no job "test" with steps/],
-  ['a job that calls another workflow', 'jobs: { test: { uses: ./.github/workflows/t.yml } }', /no job "test" with steps/],
+  ['an empty file', '', /not exactly one job "test" with steps/],
+  ['a job that is not in the file', 'jobs: { lint: { steps: [] } }', /not exactly one job "test" with steps/],
+  ['a job that calls another workflow', 'jobs: { test: { uses: ./.github/workflows/t.yml } }', /not exactly one job "test" with steps/],
 ])('%s is unreadable', (_, workflow, reason) => {
   expect(readSteps(workflow, 'test')).toEqual({ status: 'unreadable', reason: expect.stringMatching(reason) as string });
 });
@@ -36,4 +36,21 @@ test('a YAML warning is not printed, because it quotes the file', () => {
   expect(readSteps('jobs: { test: { steps: [] } }\n::error::owned: !!foo x', 'test').status).toBe('read');
   expect(warn).not.toHaveBeenCalled();
   warn.mockRestore();
+});
+
+test.each([
+  ['Unit tests', 'jobs: { unit: { name: Unit tests, steps: [] } }', 'read'],
+  ['test (3.12)', 'jobs: { test: { strategy: { matrix: { py: [3.12] } }, steps: [] } }', 'read'],
+  ['test (3.12)', 'jobs: { test: { steps: [] } }', 'unreadable'],
+  ['test (3.12)', 'jobs: { a: { name: "test (${{ matrix.py }})", steps: [] }, test: { strategy: { matrix: {} }, steps: [] } }', 'unreadable'],
+  ['unit', 'jobs: { a: { name: "${{ matrix.n }}", steps: [] }, unit: { steps: [] } }', 'unreadable'],
+  ['unit', 'jobs: { a: { name: "${{ matrix.n }}", steps: [] } }', 'unreadable'],
+  ['test (3.12)', 'jobs: { lint: { strategy: { matrix: {} }, steps: [] } }', 'unreadable'],
+  ['unit', 'jobs: { a: { name: 3, steps: [] }, unit: { steps: [] } }', 'unreadable'],
+  ['unit', 'jobs: { a: { name: "lint ${{ matrix.n }}", steps: [] }, unit: { steps: [] } }', 'read'],
+  ['unit', 'jobs: { unit: { name: Unit tests, steps: [] } }', 'unreadable'],
+  ['tests', 'jobs: { test: { steps: [] } }', 'unreadable'],
+  ['test', 'jobs: { test: { steps: [] }, unit: { name: test, steps: [] } }', 'unreadable'],
+])('finds the job GitHub shows as "%s"', (jobName, workflow, status) => {
+  expect(readSteps(workflow, jobName).status).toBe(status);
 });
