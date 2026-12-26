@@ -1,4 +1,5 @@
 import { parse } from 'yaml';
+import { field } from '../field.ts';
 
 export interface Step {
   name: string;
@@ -28,8 +29,4 @@ function toStep(step: unknown): Step[] {
   if (typeof run !== 'string') return [];
   const name = field(step, 'name');
   return [{ name: typeof name === 'string' ? name : run, run, continueOnError: field(step, 'continue-on-error') === true }];
-}
-
-function field(node: unknown, name: string): unknown {
-  return node instanceof Object && Object.hasOwn(node, name) ? (node as Record<string, unknown>)[name] : undefined;
 }
