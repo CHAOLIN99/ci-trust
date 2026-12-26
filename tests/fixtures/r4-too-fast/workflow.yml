@@ -1,0 +1,21 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+      - run: pip install -r requirements.txt
+      - id: report
+        uses: actions/cache@v5
+        with:
+          path: junit.xml
+          key: junit-${{ github.ref }}
+      - name: Test
+        if: steps.report.outputs.cache-hit != 'true'
+        run: pytest --junitxml=junit.xml
+      - uses: actions/upload-artifact@v6
+        with:
+          name: junit
+          path: junit.xml

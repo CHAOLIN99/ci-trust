@@ -6,7 +6,7 @@ Agent instructions (`CLAUDE.md` is a symlink to this file). Budget: 80 lines, ch
 
 ## What is here
 
-Verdicts and their exit codes in `src/verdict.ts`. No rules and no command line yet; `PLAN.md` has the order.
+Verdicts and their exit codes in `src/verdict.ts`. Sample runs for every rule in `tests/fixtures/` (see its README). No rules and no command line yet; `PLAN.md` has the order.
 
 ## Commands
 

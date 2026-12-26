@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="20" failures="0" errors="0" time="0.002131333">
+    <testsuite name="tests/shop.test.ts" timestamp="2026-12-10T10:00:20" hostname="runner" tests="20" failures="0" errors="0" skipped="1" time="0.002131333">
+        <testcase classname="tests/shop.test.ts" name="cart &gt; total 0" time="0.000679">
+        </testcase>
+        <testcase classname="tests/shop.test.ts" name="cart &gt; total 1" time="0.000069125">
+        </testcase>
+        <testcase classname="tests/shop.test.ts" name="cart &gt; total 2" time="0.00005425">
+        </testcase>
+        <testcase classname="tests/shop.test.ts" name="cart &gt; total 3" time="0.000053666">
+        </testcase>
+        <testcase classname="tests/shop.test.ts" name="cart &gt; total 4" time="0.000052917">
+        </testcase>
+        <testcase classname="tests/shop.test.ts" name="cart &gt; total 5" time="0.000047458">
+        </testcase>
+        <testcase classname="tests/shop.test.ts" name="cart &gt; total 6" time="0.000042959">
+        </testcase>
+        <testcase classname="tests/shop.test.ts" name="cart &gt; total 7" time="0.000054833">
+        </testcase>
+        <testcase classname="tests/shop.test.ts" name="dates &gt; day 0" time="0.000085875">
+        </testcase>
+        <testcase classname="tests/shop.test.ts" name="dates &gt; day 1" time="0.000078709">
+        </testcase>
+        <testcase classname="tests/shop.test.ts" name="dates &gt; day 2" time="0.000041417">
+        </testcase>
+        <testcase classname="tests/shop.test.ts" name="dates &gt; day 3" time="0.00003125">
+        </testcase>
+        <testcase classname="tests/shop.test.ts" name="dates &gt; day 4" time="0.000025333">
+        </testcase>
+        <testcase classname="tests/shop.test.ts" name="dates &gt; day 5" time="0.000023833">
+        </testcase>
+        <testcase classname="tests/shop.test.ts" name="dates &gt; day 6" time="0.000024041">
+        </testcase>
+        <testcase classname="tests/shop.test.ts" name="dates &gt; day 7" time="0.000020875">
+        </testcase>
+        <testcase classname="tests/shop.test.ts" name="dates &gt; day 8" time="0.000018708">
+        </testcase>
+        <testcase classname="tests/shop.test.ts" name="dates &gt; day 9" time="0.000022416">
+        </testcase>
+        <testcase classname="tests/shop.test.ts" name="dates &gt; day 10" time="0.000020709">
+        </testcase>
+        <testcase classname="tests/shop.test.ts" name="dates &gt; timezone" time="0">
+            <skipped/>
+        </testcase>
+    </testsuite>
+</testsuites>

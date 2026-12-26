@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="jest tests" tests="20" failures="0" errors="0" time="0.173">
+  <testsuite name="cart" errors="0" failures="0" skipped="1" timestamp="2026-12-10T10:00:20" time="0.095" tests="20">
+    <testcase classname="cart total 0" name="cart total 0" time="0">
+    </testcase>
+    <testcase classname="cart total 1" name="cart total 1" time="0">
+    </testcase>
+    <testcase classname="cart total 2" name="cart total 2" time="0.001">
+    </testcase>
+    <testcase classname="cart total 3" name="cart total 3" time="0">
+    </testcase>
+    <testcase classname="cart total 4" name="cart total 4" time="0">
+    </testcase>
+    <testcase classname="cart total 5" name="cart total 5" time="0">
+    </testcase>
+    <testcase classname="cart total 6" name="cart total 6" time="0">
+    </testcase>
+    <testcase classname="cart total 7" name="cart total 7" time="0">
+    </testcase>
+    <testcase classname="dates day 0" name="dates day 0" time="0">
+    </testcase>
+    <testcase classname="dates day 1" name="dates day 1" time="0">
+    </testcase>
+    <testcase classname="dates day 2" name="dates day 2" time="0">
+    </testcase>
+    <testcase classname="dates day 3" name="dates day 3" time="0">
+    </testcase>
+    <testcase classname="dates day 4" name="dates day 4" time="0">
+    </testcase>
+    <testcase classname="dates day 5" name="dates day 5" time="0">
+    </testcase>
+    <testcase classname="dates day 6" name="dates day 6" time="0">
+    </testcase>
+    <testcase classname="dates day 7" name="dates day 7" time="0">
+    </testcase>
+    <testcase classname="dates day 8" name="dates day 8" time="0">
+    </testcase>
+    <testcase classname="dates day 9" name="dates day 9" time="0">
+    </testcase>
+    <testcase classname="dates day 10" name="dates day 10" time="0">
+    </testcase>
+    <testcase classname="dates timezone" name="dates timezone" time="0">
+      <skipped/>
+    </testcase>
+  </testsuite>
+</testsuites>
