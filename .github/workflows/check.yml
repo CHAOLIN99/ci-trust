@@ -21,6 +21,26 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: sh scripts/check.sh
+      # Trial for R3 (PLAN.md, M2): GitHub lists the name and SHA-256 of each upload, so neither needs a download.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: junit.xml
+          archive: false
+          if-no-files-found: error
+      - id: count
+        run: |
+          node --input-type=module -e '
+            import { readReport } from "./src/report/junit.ts";
+            const report = readReport("junit.xml");
+            if (report.status !== "read") throw new Error("the report cannot be read");
+            console.log(report.executed);
+          ' > count.txt
+          echo "name=ci-trust-$(printf check | sha256sum | cut -c1-8)-$(cat count.txt)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.count.outputs.name }}
+          path: count.txt
+          if-no-files-found: error
 
   # Outside contributors cannot add the large-pr label; agents must ask the owner first (AGENTS.md).
   pr-size:
