@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { XMLParser } from 'fast-xml-parser';
 import { SyntaxValidator } from 'fast-xml-validator';
+import { field } from '../field.ts';
 
 export type Report =
   | { status: 'missing' }
@@ -59,9 +60,9 @@ function suites(node: unknown): unknown[] {
   return [...children(node, 'testsuites'), ...children(node, 'testsuite')];
 }
 
-// The parser gives a repeated element as an array, a single one as itself, and one without children as text.
+// The parser gives a repeated element as an array, a single one as itself, and one without children or attributes as text.
 function children(node: unknown, name: string): unknown[] {
-  if (!(node instanceof Object) || !(name in node)) return [];
-  const value = (node as Record<string, unknown>)[name];
+  const value = field(node, name);
+  if (value === undefined) return [];
   return Array.isArray(value) ? value : [value];
 }
