@@ -1,9 +1,11 @@
 import { field } from '../field.ts';
 
-interface Job {
+export interface Job {
   name: string;
   /** Null while the job is queued or running. */
   conclusion: string | null;
+  /** Absent when GitHub gave no start or end time. */
+  seconds?: number | undefined;
 }
 
 export type RunJobs = { status: 'unreadable'; reason: string } | { status: 'read'; jobs: Job[] };
@@ -18,7 +20,20 @@ export function readJobs(response: unknown): RunJobs {
   if (total !== jobs.length) {
     return { status: 'unreadable', reason: `the response has ${String(jobs.length)} of ${String(total)} jobs` };
   }
-  return { status: 'read', jobs: jobs.map(({ name, conclusion }) => ({ name, conclusion })) };
+  return { status: 'read', jobs: jobs.map((job) => ({ name: job.name, conclusion: job.conclusion, seconds: seconds(job) })) };
+}
+
+/** The job with this name, unless several share it: then nothing tells which one is meant. */
+export function onlyJob(run: RunJobs, name: string): Job | undefined {
+  const [job, ...others] = run.status === 'read' ? run.jobs.filter((candidate) => candidate.name === name) : [];
+  return others.length === 0 ? job : undefined;
+}
+
+function seconds(job: unknown): number | undefined {
+  const [start, end] = ['started_at', 'completed_at'].map((name) => Date.parse(String(field(job, name))));
+  // GitHub sometimes ends a skipped job a second before its start.
+  const time = Math.max(0, (Number(end) - Number(start)) / 1000);
+  return Number.isNaN(time) ? undefined : time;
 }
 
 function isJob(job: unknown): job is Job {

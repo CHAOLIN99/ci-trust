@@ -1,6 +1,6 @@
 # Plan: ci-trust
 
-Written 2026-12-25. Status: M1 in progress. A changed decision updates this file in the same PR.
+Written 2026-12-25. Status: M2 in progress. A changed decision updates this file in the same PR.
 
 ## 1. Goal
 
@@ -49,6 +49,8 @@ zerocase 0.1.7 was run on the [fixtures](tests/fixtures/README.md) on 2026-12-25
 
 R3 and R4 need at least 5 earlier runs; below that they answer "not enough history". The 30% and 25% are starting guesses, to be replaced in M4 by values measured on real runs.
 
+**Recent runs** (R4) means up to 10 runs of the same workflow that succeeded and were created before this one. Only those with exactly one job of that name, which passed, count. R4 judges a job that passed or was skipped, because one that failed or was cancelled does not look green. Known gap: the runs come from every branch, so enough quick runs on one branch become the usual time; GitHub's run data does not name the default branch, and reading it needs one more request.
+
 **Executed** means the report does not mark the test as skipped or todo. A test that broke in setup or import still counts: reports do not reliably tell it apart, and it turns the job red. A hidden red job is R2's subject.
 
 **Test step** (R2) means a step whose command calls pytest, Vitest, Jest or a package manager's test script, directly or through a launcher such as `npx` or `uv run`. A custom script such as `./ci.sh` is not recognized; its failed tests are found only if the report lists them. jest-junit leaves out a test file that failed to load unless `reportTestSuiteErrors` is on. `continue-on-error` counts only when it is literally `true`: an expression cannot be evaluated from the file. A job whose `name:` holds an expression cannot be matched to the workflow file; if it could be the test job, the steps are unreadable. Known gaps, to be measured in M4: a later step that checks the outcome itself still raises an alarm, and `continue-on-error` on the whole job is not looked at.
@@ -63,7 +65,7 @@ R3 and R4 need at least 5 earlier runs; below that they answer "not enough histo
 | Shape | `src/rules/` (pure functions), `src/github/` (API), `src/report/` (JUnit), `src/workflow/` (workflow file), `src/cli.ts`, `src/action.ts` | Rules can be tested without a network |
 | History | Job times from the API; test counts from a small JSON artifact each run uploads | No server and no database |
 | Permissions | `contents: read`, `actions: read` | Nothing it does needs write access |
-| Network | GET requests to `api.github.com` only: the run, its jobs, and its workflow file at the head commit | For a pull request GitHub ran the merged version of that file, which can differ |
+| Network | GET requests to `api.github.com` only: the run, its jobs, its workflow file at the head commit, and the list and jobs of up to 10 earlier runs | For a pull request GitHub ran the merged version of that file, which can differ |
 | XML | `fast-xml-parser` and `fast-xml-validator`, for test reports | Node has no XML parser and a handwritten one could miscount; the parser alone accepts a file cut off halfway |
 | YAML | `yaml` | Node has no YAML parser; this one has no dependencies of its own |
 | Tests | Vitest, with saved API responses and reports | Repeatable, no rate limits |
@@ -85,7 +87,7 @@ One checkbox is one PR of at most 400 changed lines. A deep clean follows every 
 - [x] CLI: `ci-trust check --repo <owner/name> --run <id> --report <file> --test-job <name>`, with `--require <job>` (repeatable) and `--json`. `--test-job` names the job that wrote the report and is always required. The verdict is at best `unknown` unless the report, the workflow file and the whole job list were read, and for every required name the list has at least one job and all jobs with that name concluded `success` or `skipped`. Until R3 and R4 exist nothing is `trusted`, because history was not compared. Known gap: nothing shows that the report came from this run, which must be settled before anything is `trusted`. A required `test (3.12)` or `call / test` may be absent when the whole matrix or called workflow was skipped (not verified; check in M3).
 
 **M2: rules that need history**
-- [ ] R4, from job times.
+- [x] R4, from job times.
 - [ ] R3, from uploaded count artifacts. With both, a run can be `trusted`.
 
 **M3: GitHub Action**
