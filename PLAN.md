@@ -66,7 +66,7 @@ R3 and R4 need at least 5 earlier runs; below that they answer "not enough histo
 
 Known gaps: a test script in `package.json` that hides its own failure, a `trap` that changes the exit code, `continue-on-error` on the whole job, a pull request whose merged workflow file differs from the one at its head commit, and a report written by something else than the known command, such as a custom script in the same job or another job that ran at the same time.
 
-**In the Action** `suspicious` fails the job, and `unknown` is a warning that does not: a red run is not a successful one, so a new project would never collect the 5 runs R3 and R4 need. Wrong inputs fail the job.
+**In the Action** `suspicious` fails the job, and `unknown` is a warning that does not: a red run is not a successful one, so a new project would never collect the 5 runs R3 and R4 need. Empty inputs fail the job; a job name that is not in the run is only `unknown`. A failed or cancelled job is `unknown` too, so the jobs it judges must stay required checks. Known gap: the count is also saved when history could not be read, so a short run that R3 could not judge joins the history; the median absorbs one such run.
 
 ## 4. Design
 

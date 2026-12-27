@@ -19,7 +19,7 @@ sh scripts/deep-clean-due.sh   # merged PRs since the last deep clean
 
 ## Domain rules
 
-1. **Missing input is `unknown`, never `trusted`.** No report, no history, an API error or a parse error must not end in exit code 0.
+1. **Missing input is `unknown`, never `trusted`.** No report, no history, an API error or a parse error must not end in exit code 0 of the command. In the Action `unknown` is a warning (PLAN.md section 3).
 2. **Count executed tests, not listed tests.** A report with 50 tests and 50 skipped ran nothing.
 3. **Rules are pure.** `src/rules/` takes data and returns a finding with its evidence. No network, no file access, no clock.
 4. **Every rule has two fixtures:** one run it must catch and one healthy run it must leave alone.
