@@ -66,6 +66,8 @@ R3 and R4 need at least 5 earlier runs; below that they answer "not enough histo
 
 Known gaps: a test script in `package.json` that hides its own failure, a `trap` that changes the exit code, `continue-on-error` on the whole job, a pull request whose merged workflow file differs from the one at its head commit, and a report written by something else than the known command, such as a custom script in the same job or another job that ran at the same time.
 
+**In the Action** `suspicious` fails the job, and `unknown` is a warning that does not: a red run is not a successful one, so a new project would never collect the 5 runs R3 and R4 need. Wrong inputs fail the job.
+
 ## 4. Design
 
 | Decision | Choice | Why |
@@ -76,6 +78,7 @@ Known gaps: a test script in `package.json` that hides its own failure, a `trap`
 | Permissions | `contents: read`, `actions: read` | Nothing it does needs write access |
 | Network | GET requests to `api.github.com` only: the run, its jobs, its workflow file at the head commit, its uploads, the repository's default branch, and the list, jobs and artifact names of up to 10 earlier runs | For a pull request GitHub ran the merged version of that file, which can differ |
 | XML | `fast-xml-parser` and `fast-xml-validator`, for test reports | Node has no XML parser and a handwritten one could miscount; the parser alone accepts a file cut off halfway |
+| Action | A composite action: `node dist/action.js`, then `actions/upload-artifact` for the count | Uploading from our own code would need a large runtime dependency. It uses the runner's Node |
 | YAML | `yaml` | Node has no YAML parser; this one has no dependencies of its own |
 | Tests | Vitest, with saved API responses and reports | Repeatable, no rate limits |
 
@@ -98,12 +101,12 @@ One checkbox is one PR of at most 400 changed lines. A deep clean follows every 
 **M2: rules that need history**
 - [x] R4, from job times.
 - [x] Trial: this repo's CI uploads its report unzipped, and its count. GitHub lists the count in the name and the SHA-256 of the report itself. A full rerun can use the same names, and the list then has only the files of the newest attempt. Not tried: rerunning only the failed jobs.
-- [x] R3, and R4 on the default branch too. A run in which a rule fired must save no count; that is the Action's job (M3).
+- [x] R3, and R4 on the default branch too. A run in which a rule fired must save no count; the Action sees to that.
 - [x] Tie the report to the run: its SHA-256 is that of an artifact uploaded while the test job ran. That shows this run uploaded the report, not that the tests ran in it: a report from a cache matches too, and GitHub does not say which job made an upload. Only a file uploaded unzipped (`archive: false`) can match.
 - [x] Allow `trusted`, on the evidence listed in section 3. The upload action computes an artifact's SHA-256 and sends it to GitHub; no documentation says that GitHub checks it. That does not matter here: whoever could send a false one could also upload a false report.
 
 **M3: GitHub Action**
-- [ ] `action.yml` with a job summary, which saves the test count unless a rule fired; `dist/` is built and CI checks that it matches the source. Decide whether `unknown` turns the Action red: if it does, a new project never collects the 5 successful runs R3 and R4 need.
+- [x] `action.yml` with a job summary, which saves the test count unless a rule fired; `dist/` is built and CI checks that it matches the source. `unknown` is a warning.
 - [ ] Install it on one of the author's own repos and make a test job skip on purpose. Done when the Action turns red.
 
 **M4: measure**

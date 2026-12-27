@@ -16,8 +16,13 @@
     "test": "vitest run --dir tests",
     "unused": "knip",
     "duplicates": "jscpd src tests",
+    "build": "rolldown -c",
+    "bundle": "sh scripts/check-bundle.sh",
     "mutate": "stryker run",
-    "verify": "pnpm typecheck && pnpm lint && pnpm test && pnpm unused && pnpm duplicates"
+    "verify": "pnpm typecheck && pnpm lint && pnpm test && pnpm unused && pnpm duplicates && pnpm bundle"
+  },
+  "knip": {
+    "ignore": ["dist/**"]
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -27,6 +32,7 @@
     "eslint": "^10.17.0",
     "jscpd": "^5.4.4",
     "knip": "^6.58.0",
+    "rolldown": "^1.6.0",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.77.0",
     "vitest": "^5.1.2"

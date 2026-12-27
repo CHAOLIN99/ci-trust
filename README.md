@@ -1,8 +1,48 @@
 # ci-trust
 
-**A green check says nothing failed. It does not say anything ran.** `ci-trust` is a command-line tool, and later a GitHub Action, that tells you whether a CI result is evidence.
+**A green check says nothing failed. It does not say anything ran.** `ci-trust` is a GitHub Action and a command-line tool that tells you whether a CI result is evidence.
 
 > **Status: early.** Nothing is published, and the limits for "far fewer tests" and "far too fast" are guesses until they are measured on real runs. The design and build order are in [PLAN.md](PLAN.md).
+
+## In a workflow
+
+Add a last job that runs even when the others did not, and upload the report unzipped:
+
+```yaml
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: pytest --junitxml=junit.xml
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          path: junit.xml
+          archive: false
+
+  ci-trust:
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: junit.xml # unlike `name`, does not fail when the report is missing
+          merge-multiple: true
+      - uses: CHAOLIN99/ci-trust@main # nothing is released yet; pin a commit
+        with:
+          test-job: test
+          report: junit.xml
+```
+
+`suspicious` fails the job. `unknown` is a warning: it needs 5 successful runs on the default branch to compare with, and failing those would mean never getting them. The reasons are on the run's summary page. `require` lists other jobs that must have passed, one per line; put them in `needs:` too. Unless something suspicious was found, the Action also uploads a small file that holds the number of tests.
+
+## On the command line
 
 From a clone, with Node 24 and `pnpm install`:
 
@@ -17,14 +57,14 @@ It prints `trusted` (exit code 0), `suspicious` (1) or `unknown` (2), with the r
 No sign that this green result is an accident. It does not protect against someone who fakes a result on purpose: whoever controls the workflow can upload any report. A run is `trusted` only when nothing below was found and all of this holds:
 
 - Every required job passed, and there is enough history to compare with.
-- The run uploaded this exact report while the test job ran. Upload it unzipped (`archive: false` in `actions/upload-artifact`): GitHub lists the SHA-256 of the uploaded file, and a zip has another one.
+- The run uploaded this exact report while the test job ran. Upload it unzipped (`archive: false`): GitHub lists the SHA-256 of the uploaded file, and a zip has another one.
 - Every test suite in the report has a time at which the test job ran, so an old report from a cache does not count.
 - A step without an `if:` runs pytest, Vitest, Jest or a package manager's test script directly, as the last thing the step does. After `./ci.sh`, `npm test | tee log` or another command on the next line, the answer is `unknown`. It does not check that this command wrote the report; [PLAN.md](PLAN.md#3-rules) lists the known gaps.
 
 ## What it catches
 
 - A required job that was skipped, which GitHub [reports as success](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions).
-- A run that executed far fewer tests than recent runs, or finished far too fast. Both need at least 5 earlier runs on the default branch, and the first also needs each run to [save its test count](PLAN.md#3-rules).
+- A run that executed far fewer tests than recent runs, or finished far too fast. Both need at least 5 earlier runs on the default branch, and the first also needs each run to save its test count, which the Action does.
 - A test step whose failure is hidden by `continue-on-error` or `|| true`.
 - A test report that is missing, empty or all skipped.
 

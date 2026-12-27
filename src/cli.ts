@@ -10,10 +10,23 @@ export async function main(args: string[], get: Get): Promise<{ output: string; 
   const options = parse(args);
   if (options === undefined) return { output: USAGE, code: exitCode('unknown') };
 
-  const evidence = await loadRun(get, options.repo, options.run, options.testJob);
-  const result = check(options.testJob, options.require, { ...evidence, report: readReport(options.report) });
+  const { result } = await judge(options, get);
   const toJson = () => JSON.stringify(result, (_, value: unknown) => (typeof value === 'string' ? plain(value) : value), 2);
   return { output: options.json ? toJson() : toText(result), code: exitCode(result.verdict) };
+}
+
+interface Options {
+  repo: string;
+  run: string;
+  report: string;
+  testJob: string;
+  require: string[];
+}
+
+export async function judge({ repo, run, report: path, testJob, require }: Options, get: Get): Promise<{ result: Result; executed: number | undefined }> {
+  const evidence = await loadRun(get, repo, run, testJob);
+  const report = readReport(path);
+  return { result: check(testJob, require, { ...evidence, report }), executed: report.status === 'read' ? report.executed : undefined };
 }
 
 function parse(args: string[]) {
@@ -39,7 +52,7 @@ function parse(args: string[]) {
   }
 }
 
-function toText({ verdict, findings, unproven }: Result): string {
+export function toText({ verdict, findings, unproven }: Result): string {
   return [
     verdict,
     ...findings.map(({ rule, evidence }) => plain(`${rule}: ${evidence}`)),
