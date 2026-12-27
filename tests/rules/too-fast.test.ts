@@ -7,9 +7,9 @@ const testJob = (jobs: unknown) => onlyJob(readJobs(jobs), 'test');
 const history = JSON.parse(readFileSync('tests/fixtures/history.json', 'utf8')) as { jobs: unknown[] }[];
 const seconds = history.map(({ jobs }) => testJob({ total_count: jobs.length, jobs })?.seconds ?? NaN);
 const onFixture = (name: string) =>
-  tooFast(testJob(JSON.parse(readFileSync(`tests/fixtures/${name}/jobs.json`, 'utf8'))), { status: 'read', seconds });
+  tooFast(testJob(JSON.parse(readFileSync(`tests/fixtures/${name}/jobs.json`, 'utf8'))), { status: 'read', seconds, counts: [] });
 const took = (time: number | undefined, earlier: number[], conclusion = 'success') =>
-  tooFast({ name: 'test', conclusion, seconds: time }, { status: 'read', seconds: earlier });
+  tooFast({ name: 'test', conclusion, seconds: time }, { status: 'read', seconds: earlier, counts: [] });
 
 test.each([
   ['r4-too-fast', 9],
@@ -40,7 +40,7 @@ test.each([
   ['there are only 4 earlier runs', took(1, [40, 40, 40, 40])],
   ['the job failed', took(1, [40, 40, 40, 40, 40], 'failure')],
   ['the job time is not known', took(undefined, [40, 40, 40, 40, 40])],
-  ['the run has no such job', tooFast(undefined, { status: 'read', seconds })],
+  ['the run has no such job', tooFast(undefined, { status: 'read', seconds, counts: [] })],
   ['the earlier runs cannot be read', tooFast({ name: 'test', conclusion: 'success', seconds: 1 }, { status: 'unreadable', reason: '' })],
 ])('does not fire when %s', (_, finding) => {
   expect(finding).toBeUndefined();

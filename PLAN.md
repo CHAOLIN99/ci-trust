@@ -42,14 +42,14 @@ zerocase 0.1.7 was run on the [fixtures](tests/fixtures/README.md) on 2026-12-25
 |---|---|---|
 | R1 skipped job | A job the user listed as required concluded `skipped` | GitHub API |
 | R2 hidden failure | A test step has `continue-on-error: true` or ends in `\|\| true`, or the test job passed while its report lists failed tests | Workflow file, JUnit XML |
-| R3 fewer tests | Executed tests fell more than 30% below the median of recent default-branch runs | Reports, history |
+| R3 fewer tests | Executed tests fell more than 30% below the median of recent default-branch runs | JUnit XML, history |
 | R4 too fast | The test job took under 25% of the median of recent runs | GitHub API |
 | R5 nothing ran | Zero tests executed, counting skipped tests as not executed | JUnit XML |
 | R6 no report | The test job passed but the expected report is missing or unreadable | Files |
 
 R3 and R4 need at least 5 earlier runs; below that they answer "not enough history". The 30% and 25% are starting guesses, to be replaced in M4 by values measured on real runs.
 
-**Recent runs** (R4) means up to 10 runs of the same workflow that succeeded and were created before this one. Only those with exactly one job of that name, which passed, count. R4 judges a job that passed or was skipped, because one that failed or was cancelled does not look green. Known gap: the runs come from every branch, so enough quick runs on one branch become the usual time; GitHub's run data does not name the default branch, and reading it needs one more request.
+**Recent runs** (R3, R4) means up to 10 runs of the same workflow on the default branch that succeeded and were created before this one. Runs from forks are left out before the 10 are taken, and only those with exactly one job of that name, which passed, count. R3 also needs each run to have saved its count: an artifact named `ci-trust-<first 8 hex digits of the job name's SHA-256>-<count>`. R4 judges a job that passed or was skipped, because one that failed or was cancelled does not look green; R3 judges every report it can read. Known gap: a workflow that never runs on the default branch has no history.
 
 **Executed** means the report does not mark the test as skipped or todo. A test that broke in setup or import still counts: reports do not reliably tell it apart, and it turns the job red. A hidden red job is R2's subject.
 
@@ -63,9 +63,9 @@ R3 and R4 need at least 5 earlier runs; below that they answer "not enough histo
 |---|---|---|
 | Language | TypeScript strict, Node 24 | Runs directly as a GitHub Action; reads reports from any language |
 | Shape | `src/rules/` (pure functions), `src/github/` (API), `src/report/` (JUnit), `src/workflow/` (workflow file), `src/cli.ts`, `src/action.ts` | Rules can be tested without a network |
-| History | Job times from the API; test counts from the name of a small artifact each run uploads, `ci-trust-<first 8 hex digits of the job name's SHA-256>-<count>` | No server and no database; GitHub lists artifact names, so nothing is downloaded or unzipped |
+| History | Job times from the API; test counts from the name of a small artifact each run uploads | No server and no database; GitHub lists artifact names, so nothing is downloaded or unzipped |
 | Permissions | `contents: read`, `actions: read` | Nothing it does needs write access |
-| Network | GET requests to `api.github.com` only: the run, its jobs, its workflow file at the head commit, and the list and jobs of up to 10 earlier runs | For a pull request GitHub ran the merged version of that file, which can differ |
+| Network | GET requests to `api.github.com` only: the run, its jobs, its workflow file at the head commit, the repository's default branch, and the list, jobs and artifact names of up to 10 earlier runs | For a pull request GitHub ran the merged version of that file, which can differ |
 | XML | `fast-xml-parser` and `fast-xml-validator`, for test reports | Node has no XML parser and a handwritten one could miscount; the parser alone accepts a file cut off halfway |
 | YAML | `yaml` | Node has no YAML parser; this one has no dependencies of its own |
 | Tests | Vitest, with saved API responses and reports | Repeatable, no rate limits |
@@ -84,16 +84,16 @@ One checkbox is one PR of at most 400 changed lines. A deep clean follows every 
 - [x] JUnit reader for Vitest, Jest and pytest output, then R5 and R6.
 - [x] R2, from the workflow file and the report.
 - [x] R1, from saved API responses.
-- [x] CLI: `ci-trust check --repo <owner/name> --run <id> --report <file> --test-job <name>`, with `--require <job>` (repeatable) and `--json`. `--test-job` names the job that wrote the report and is always required. The verdict is at best `unknown` unless the report, the workflow file and the whole job list were read, and for every required name the list has at least one job and all jobs with that name concluded `success` or `skipped`. Until R3 exists nothing is `trusted`, because test counts are not compared. Known gap: nothing shows that the report came from this run, which must be settled before anything is `trusted`. A required `test (3.12)` or `call / test` may be absent when the whole matrix or called workflow was skipped (not verified; check in M3).
+- [x] CLI: `ci-trust check --repo <owner/name> --run <id> --report <file> --test-job <name>`, with `--require <job>` (repeatable) and `--json`. `--test-job` names the job that wrote the report and is always required. The verdict is at best `unknown` unless the report, the workflow file and the whole job list were read, and for every required name the list has at least one job and all jobs with that name concluded `success` or `skipped`. Nothing is `trusted` yet, because nothing shows that the report came from this run. A required `test (3.12)` or `call / test` may be absent when the whole matrix or called workflow was skipped (not verified; check in M3).
 
 **M2: rules that need history**
 - [x] R4, from job times.
 - [x] Trial: this repo's CI uploads its report unzipped, and its count. GitHub lists the count in the name and the SHA-256 of the report itself. A full rerun can use the same names, and the list then has only the files of the newest attempt. Not tried: rerunning only the failed jobs.
-- [ ] R3, from up to 10 earlier default-branch runs that saved a count. A run in which a rule fired saves none, and runs from forks do not count: a fork can also have a `main`. R4 then uses the default branch too. New GET requests, approved: the repository's default branch and the artifact list of each run.
+- [x] R3, and R4 on the default branch too. A run in which a rule fired must save no count; that is the Action's job (M3).
 - [ ] Tie the report to the run: its SHA-256 is that of an artifact uploaded while the test job ran. That shows this run uploaded the report, not that the tests ran in it. Whether anything may then be `trusted` is decided here.
 
 **M3: GitHub Action**
-- [ ] `action.yml` with a job summary; `dist/` is built and CI checks that it matches the source. Decide whether `unknown` turns the Action red: if it does, a new project never collects the 5 successful runs R4 needs.
+- [ ] `action.yml` with a job summary, which saves the test count unless a rule fired; `dist/` is built and CI checks that it matches the source. Decide whether `unknown` turns the Action red: if it does, a new project never collects the 5 successful runs R3 and R4 need.
 - [ ] Install it on one of the author's own repos and make a test job skip on purpose. Done when the Action turns red.
 
 **M4: measure**
