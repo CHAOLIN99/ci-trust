@@ -55,7 +55,16 @@ R3 and R4 need at least 5 earlier runs; below that they answer "not enough histo
 
 **Test step** (R2) means a step whose command calls pytest, Vitest, Jest or a package manager's test script, directly or through a launcher such as `npx` or `uv run`. A custom script such as `./ci.sh` is not recognized; its failed tests are found only if the report lists them. jest-junit leaves out a test file that failed to load unless `reportTestSuiteErrors` is on. `continue-on-error` counts only when it is literally `true`: an expression cannot be evaluated from the file. A job whose `name:` holds an expression cannot be matched to the workflow file; if it could be the test job, the steps are unreadable. Known gaps, to be measured in M4: a later step that checks the outcome itself still raises an alarm, and `continue-on-error` on the whole job is not looked at.
 
-**Verdicts and exit codes:** `trusted` 0, `suspicious` 1 (a rule fired, with the evidence printed), `unknown` 2 (an input was missing). Unknown is never shown as trusted: that would be the bug this tool looks for.
+**Verdicts and exit codes:** `trusted` 0, `suspicious` 1 (a rule fired, with the evidence printed), `unknown` 2 (something was missing or not proven). Unknown is never shown as trusted: that would be the bug this tool looks for.
+
+**Trusted** means no sign that the green result is an accident, not proof against someone who fakes one: whoever controls the job can upload any report. It needs all of this:
+- No rule fired, and every input was read, with at least 5 earlier runs for R3 and for R4.
+- Every required job concluded `success`.
+- The report's SHA-256 is that of a file the run uploaded while the test job ran.
+- Every suite with tests has a `timestamp` within the test job's time. One without a time zone is read as UTC, which jest-junit writes; on a runner in another zone the answer is `unknown`.
+- A step without an `if:` runs a known test command. In every step that runs one, it is part of the last statement, with no pipe, `||`, `!`, `&`, backticks or parentheses, nothing before it exits the step early as passed, and `continue-on-error` is not an expression. The last command decides a step's result in every shell; an earlier one may fail unseen.
+
+Known gaps: a test script in `package.json` that hides its own failure, a `trap` that changes the exit code, `continue-on-error` on the whole job, a pull request whose merged workflow file differs from the one at its head commit, and a report written by something else than the known command, such as a custom script in the same job or another job that ran at the same time.
 
 ## 4. Design
 
@@ -84,14 +93,14 @@ One checkbox is one PR of at most 400 changed lines. A deep clean follows every 
 - [x] JUnit reader for Vitest, Jest and pytest output, then R5 and R6.
 - [x] R2, from the workflow file and the report.
 - [x] R1, from saved API responses.
-- [x] CLI: `ci-trust check --repo <owner/name> --run <id> --report <file> --test-job <name>`, with `--require <job>` (repeatable) and `--json`. `--test-job` names the job that wrote the report and is always required. The verdict is at best `unknown` unless the report, the workflow file and the whole job list were read, and for every required name the list has at least one job and all jobs with that name concluded `success` or `skipped`. Nothing is `trusted` yet (see M2). A required `test (3.12)` or `call / test` may be absent when the whole matrix or called workflow was skipped (not verified; check in M3).
+- [x] CLI: `ci-trust check --repo <owner/name> --run <id> --report <file> --test-job <name>`, with `--require <job>` (repeatable) and `--json`. `--test-job` names the job that wrote the report and is always required. The verdict is at best `unknown` unless the report, the workflow file and the whole job list were read, and for every required name the list has at least one job and all jobs with that name concluded `success` or `skipped`. A required `test (3.12)` or `call / test` may be absent when the whole matrix or called workflow was skipped (not verified; check in M3).
 
 **M2: rules that need history**
 - [x] R4, from job times.
 - [x] Trial: this repo's CI uploads its report unzipped, and its count. GitHub lists the count in the name and the SHA-256 of the report itself. A full rerun can use the same names, and the list then has only the files of the newest attempt. Not tried: rerunning only the failed jobs.
 - [x] R3, and R4 on the default branch too. A run in which a rule fired must save no count; that is the Action's job (M3).
 - [x] Tie the report to the run: its SHA-256 is that of an artifact uploaded while the test job ran. That shows this run uploaded the report, not that the tests ran in it: a report from a cache matches too, and GitHub does not say which job made an upload. Only a file uploaded unzipped (`archive: false`) can match.
-- [ ] Decide whether anything may be `trusted`, and on what evidence. First find out whether GitHub computes an artifact's SHA-256 or stores what the uploader sent. Until then the best verdict is `unknown`.
+- [x] Allow `trusted`, on the evidence listed in section 3. The upload action computes an artifact's SHA-256 and sends it to GitHub; no documentation says that GitHub checks it. That does not matter here: whoever could send a false one could also upload a false report.
 
 **M3: GitHub Action**
 - [ ] `action.yml` with a job summary, which saves the test count unless a rule fired; `dist/` is built and CI checks that it matches the source. Decide whether `unknown` turns the Action red: if it does, a new project never collects the 5 successful runs R3 and R4 need.

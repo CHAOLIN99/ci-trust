@@ -11,13 +11,15 @@ jobs:
       - run: npm ci
       - { name: Test, run: npm test, continue-on-error: true }
       - { name: 3, run: npm run e2e, continue-on-error: "\${{ matrix.experimental }}" }
+      - { run: npm run lint, continue-on-error: false, if: false }
 `;
   expect(readSteps(workflow, 'test')).toEqual({
     status: 'read',
     steps: [
-      { name: 'npm ci', run: 'npm ci', continueOnError: false },
-      { name: 'Test', run: 'npm test', continueOnError: true },
-      { name: 'npm run e2e', run: 'npm run e2e', continueOnError: false },
+      { name: 'npm ci', run: 'npm ci', continueOnError: false, conditional: false },
+      { name: 'Test', run: 'npm test', continueOnError: true, conditional: false },
+      { name: 'npm run e2e', run: 'npm run e2e', continueOnError: undefined, conditional: false },
+      { name: 'npm run lint', run: 'npm run lint', continueOnError: false, conditional: true },
     ],
   });
 });

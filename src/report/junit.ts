@@ -7,7 +7,16 @@ import { field } from '../field.ts';
 export type Report =
   | { status: 'missing' }
   | { status: 'unreadable'; reason: string }
-  | { status: 'read'; total: number; executed: number; failed: number; /** Of the whole file. */ sha256?: string };
+  | {
+      status: 'read';
+      total: number;
+      executed: number;
+      failed: number;
+      /** When each suite with tests of its own ran, in milliseconds. NaN when the report does not say. */
+      times?: number[];
+      /** Of the whole file. */
+      sha256?: string;
+    };
 
 // Expanding entities can hit the parser's size limit on a long failure message, and no text is read here.
 const parser = new XMLParser({ processEntities: false, ignoreAttributes: false });
@@ -39,7 +48,7 @@ export function parseJUnit(xml: string): Report {
   return { status: 'read', ...countTests(document) };
 }
 
-function countTests(node: unknown): { total: number; executed: number; failed: number } {
+function countTests(node: unknown): { total: number; executed: number; failed: number; times: number[] } {
   const cases = children(node, 'testcase');
   const skipped = cases.filter((testCase) => children(testCase, 'skipped').length > 0).length;
   // jest-junit writes a todo test like one that ran, and only leaves it out of the suite's own total.
@@ -50,13 +59,22 @@ function countTests(node: unknown): { total: number; executed: number; failed: n
   let total = cases.length;
   let executed = Math.max(0, limit - skipped);
   let failed = cases.filter((testCase) => children(testCase, 'failure').length + children(testCase, 'error').length > 0).length;
+  const times = cases.length > 0 ? [readTime(children(node, '@_timestamp')[0])] : [];
   for (const suite of suites(node)) {
     const nested = countTests(suite);
     total += nested.total;
     executed += nested.executed;
     failed += nested.failed;
+    times.push(...nested.times);
   }
-  return { total, executed, failed };
+  return { total, executed, failed, times };
+}
+
+// jest-junit writes UTC without saying so, and some pytest versions write local time, which is UTC on GitHub's runners.
+// On a runner in another time zone the time is hours off, and the report is not trusted.
+function readTime(value: unknown): number {
+  const [text, zone] = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(Z|[+-]\d\d:\d\d)?$/.exec(String(value)) ?? [];
+  return Date.parse(`${String(text)}${zone === undefined ? 'Z' : ''}`);
 }
 
 function suites(node: unknown): unknown[] {

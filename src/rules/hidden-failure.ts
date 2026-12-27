@@ -12,6 +12,8 @@ const LAUNCHERS = new Set([
   ...['then', 'else', 'do', '{', '!'],
 ]);
 const PYTHON = /(^|\/)python[\d.]*$/;
+// Such as `[ -d web ] || exit 0`: the step passes without reaching its last command.
+const EARLY_EXIT = /\bexit\b(?!\s+[1-9])/;
 const TAKES_VALUE = new Set(['workspace', 'timeout']);
 
 export function hiddenFailure(jobConclusion: string, job: JobSteps, report: Report): Finding | undefined {
@@ -23,16 +25,50 @@ export function hiddenFailure(jobConclusion: string, job: JobSteps, report: Repo
 }
 
 function hiddenBy(step: Step): string[] {
-  const statements = step.run
-    .replaceAll(/\\\r?\n/g, '')
-    .split('\n')
-    .flatMap((line) => line.replace(/(^|\s)#.*/, '').split(';'));
+  const statements = statementsOf(step);
   const setting = [
     ...(step.continueOnError && statements.some(runsTests) ? ['continue-on-error: true'] : []),
     ...(statements.some(endsInTrue) ? ['|| true'] : []),
   ];
   // Quoted as JSON so that a name with a line break stays on one line.
   return setting.map((name) => `test step ${JSON.stringify(step.name)} can hide failures with "${name}"`);
+}
+
+/** Why a test command could fail, or not run, without failing the job, in ways R2 does not report. */
+export function unprovenCommands(steps: Step[]): string[] {
+  const testSteps = steps.filter((step) => unquotedStatements(step).some(mentionsTests));
+  return [
+    ...(testSteps.some((step) => !step.conditional) ? [] : ['no step without an "if:" runs a known test command, so a failure could go unseen']),
+    ...testSteps
+      .filter((step) => !failsWithItsTests(step))
+      .map((step) => `test step ${JSON.stringify(step.name)} could pass although its test command failed`),
+  ];
+}
+
+// The last command decides the result of a step in every shell. After an earlier one fails, PowerShell goes on,
+// and so does bash inside a condition or a list, or after `set +e`.
+function failsWithItsTests(step: Step): boolean {
+  const statements = unquotedStatements(step);
+  const last = statements.pop() ?? '';
+  const plain = !/[|()!`]|(?<!&)&(?!&)/.test(last.replaceAll(/>&\d/g, ''));
+  return step.continueOnError !== undefined && plain && runsTests(last) && !statements.some((statement) => mentionsTests(statement) || EARLY_EXIT.test(statement));
+}
+
+function mentionsTests(statement: string): boolean {
+  return runsTests(statement.replace(/^\s*((then|else|do)\s+)?(if|elif|while|until)\s/, ''));
+}
+
+// Without the quotes, a `#` in a test name does not start a comment.
+function unquotedStatements(step: Step): string[] {
+  const run = step.run.split('\n').map(unquoted).join('\n');
+  return statementsOf({ ...step, run }).filter((statement) => statement.trim() !== '');
+}
+
+function statementsOf(step: Step): string[] {
+  return step.run
+    .replaceAll(/\\\r?\n/g, '')
+    .split('\n')
+    .flatMap((line) => line.replace(/(^|\s)#.*/, '').split(';'));
 }
 
 function endsInTrue(statement: string): boolean {
@@ -60,9 +96,7 @@ function runsTests(statement: string): boolean {
 function isTestCommand(command: string): boolean {
   let packageManager = false;
   let maybeValue = false;
-  // Quoted text with spaces is one argument, as in `python -c "import pytest"`, not a command.
-  const unquoted = command.replaceAll(/"[^"]*"|'[^']*'/g, (text) => (/\s/.test(text) ? 'text' : text.slice(1, -1)));
-  for (const word of unquoted.trim().split(/\s+/)) {
+  for (const word of unquoted(command).trim().split(/\s+/)) {
     if (RUNNER.test(word) || (packageManager && TEST_SCRIPT.test(word))) return true;
     packageManager ||= PACKAGE_MANAGERS.has(word);
     if (!maybeValue && !isPrefix(word)) return false;
@@ -70,6 +104,11 @@ function isTestCommand(command: string): boolean {
     maybeValue = word.startsWith('-') || TAKES_VALUE.has(word);
   }
   return false;
+}
+
+// Quoted text is one argument, as in `python -c "import pytest"`, not a command, a comment or the end of one.
+function unquoted(command: string): string {
+  return command.replaceAll(/"(?:\\.|[^"\\])*"|'[^']*'/g, (text) => (/[\s#;]/.test(text) ? 'text' : text.slice(1, -1)));
 }
 
 function isPrefix(word: string): boolean {

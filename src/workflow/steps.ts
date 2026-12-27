@@ -4,7 +4,10 @@ import { field } from '../field.ts';
 export interface Step {
   name: string;
   run: string;
-  continueOnError: boolean;
+  /** Undefined when it is an expression, which only GitHub can evaluate. */
+  continueOnError: boolean | undefined;
+  /** Has an `if:`, so it may not have run. */
+  conditional: boolean;
 }
 
 export type JobSteps = { status: 'unreadable'; reason: string } | { status: 'read'; steps: Step[] };
@@ -40,5 +43,11 @@ function toStep(step: unknown): Step[] {
   const run = field(step, 'run');
   if (typeof run !== 'string') return [];
   const name = field(step, 'name');
-  return [{ name: typeof name === 'string' ? name : run, run, continueOnError: field(step, 'continue-on-error') === true }];
+  const continueOnError = field(step, 'continue-on-error') ?? false;
+  return [{
+    name: typeof name === 'string' ? name : run,
+    run,
+    continueOnError: typeof continueOnError === 'boolean' ? continueOnError : undefined,
+    conditional: field(step, 'if') !== undefined,
+  }];
 }

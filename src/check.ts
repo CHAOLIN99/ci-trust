@@ -4,7 +4,7 @@ import type { Uploads } from './github/uploads.ts';
 import type { Report } from './report/junit.ts';
 import { fewerTests } from './rules/fewer-tests.ts';
 import type { Finding } from './rules/finding.ts';
-import { hiddenFailure } from './rules/hidden-failure.ts';
+import { hiddenFailure, unprovenCommands } from './rules/hidden-failure.ts';
 import { noReport } from './rules/no-report.ts';
 import { nothingRan } from './rules/nothing-ran.ts';
 import { skippedJob } from './rules/skipped-job.ts';
@@ -19,7 +19,7 @@ interface Evidence extends LoadedRun {
 export interface Result {
   verdict: Verdict;
   findings: Finding[];
-  /** Why the verdict is not `trusted`, even when no rule fired. */
+  /** What keeps the verdict from being `trusted` when no rule fired. */
   unproven: string[];
 }
 
@@ -40,23 +40,26 @@ export function check(testJob: string, otherJobs: string[], { run, steps, earlie
   ].filter((finding) => finding !== undefined);
   const unproven = [
     ...(run.status === 'read' ? required.flatMap((name) => unprovenJob(name, run)) : [`job list: ${run.reason}`]),
-    ...(steps.status === 'read' ? [] : [`workflow file: ${steps.reason}`]),
+    ...(steps.status === 'read' ? unprovenCommands(steps.steps) : [steps.reason]).map((reason) => `workflow file: ${reason}`),
     ...(timed?.seconds === undefined ? ['job time: the run does not have exactly one finished test job'] : []),
     ...unprovenHistory(earlier),
-    `report: ${unprovenReport(report, timed, uploads)}`,
+    ...unprovenReport(report, timed, uploads).map((reason) => `report: ${reason}`),
   ];
-  return { verdict: findings.length > 0 ? 'suspicious' : 'unknown', findings, unproven };
+  if (findings.length > 0) return { verdict: 'suspicious', findings, unproven };
+  return { verdict: unproven.length > 0 ? 'unknown' : 'trusted', findings, unproven };
 }
 
-/** Never empty: an uploaded report may still be an old one, for example from a cache. */
-function unprovenReport(report: Report, testJob: Job | undefined, uploads: Uploads): string {
-  if (report.status !== 'read') return report.status === 'missing' ? 'missing' : report.reason;
-  if (uploads.status !== 'read') return `the uploads of this run cannot be read (${uploads.reason})`;
+function unprovenReport(report: Report, testJob: Job | undefined, uploads: Uploads): string[] {
+  if (report.status !== 'read') return [report.status === 'missing' ? 'missing' : report.reason];
+  if (uploads.status !== 'read') return [`the uploads of this run cannot be read (${uploads.reason})`];
   const { start = NaN, end = NaN } = testJob ?? {};
-  const uploaded = uploads.files.some(({ digest, time }) => digest === `sha256:${String(report.sha256)}` && time >= start && time <= end);
-  return uploaded
-    ? 'uploaded while the test job ran, but nothing shows that its tests ran then'
-    : 'nothing shows that this exact file was uploaded while the test job ran';
+  const duringJob = (time: number) => time >= start && time <= end;
+  const uploaded = uploads.files.some(({ digest, time }) => digest === `sha256:${String(report.sha256)}` && duringJob(time));
+  return [
+    ...(uploaded ? [] : ['nothing shows that this exact file was uploaded while the test job ran']),
+    // An upload alone may be an old report, for example from a cache.
+    ...(report.times?.every(duringJob) ? [] : ['not every test suite in it has a time at which the test job ran']),
+  ];
 }
 
 function unprovenHistory(earlier: Earlier): string[] {

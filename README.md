@@ -2,7 +2,7 @@
 
 **A green check says nothing failed. It does not say anything ran.** `ci-trust` is a command-line tool, and later a GitHub Action, that tells you whether a CI result is evidence.
 
-> **Status: early.** Nothing is published, and no run is called trusted yet, because nothing shows that the tests in a report ran in the run being checked. The design and build order are in [PLAN.md](PLAN.md).
+> **Status: early.** Nothing is published, and the limits for "far fewer tests" and "far too fast" are guesses until they are measured on real runs. The design and build order are in [PLAN.md](PLAN.md).
 
 From a clone, with Node 24 and `pnpm install`:
 
@@ -10,9 +10,16 @@ From a clone, with Node 24 and `pnpm install`:
 node src/main.ts check --repo owner/name --run 123456 --report junit.xml --test-job test
 ```
 
-It prints `suspicious` (exit code 1) or `unknown` (2) with the reasons. Set `GH_TOKEN` for private repos, and for more than two checks an hour: each one makes about 26 requests, and GitHub allows 60 an hour without a token.
+It prints `trusted` (exit code 0), `suspicious` (1) or `unknown` (2), with the reasons. Set `GH_TOKEN` for private repos, and for more than two checks an hour: each one makes about 26 requests, and GitHub allows 60 an hour without a token.
 
-It also says when it can show that the run uploaded this exact report while the test job ran. For that, upload the report unzipped (`archive: false` in `actions/upload-artifact`): GitHub lists the SHA-256 of the uploaded file, and a zip has another one.
+## What `trusted` means
+
+No sign that this green result is an accident. It does not protect against someone who fakes a result on purpose: whoever controls the workflow can upload any report. A run is `trusted` only when nothing below was found and all of this holds:
+
+- Every required job passed, and there is enough history to compare with.
+- The run uploaded this exact report while the test job ran. Upload it unzipped (`archive: false` in `actions/upload-artifact`): GitHub lists the SHA-256 of the uploaded file, and a zip has another one.
+- Every test suite in the report has a time at which the test job ran, so an old report from a cache does not count.
+- A step without an `if:` runs pytest, Vitest, Jest or a package manager's test script directly, as the last thing the step does. After `./ci.sh`, `npm test | tee log` or another command on the next line, the answer is `unknown`. It does not check that this command wrote the report; [PLAN.md](PLAN.md#3-rules) lists the known gaps.
 
 ## What it catches
 
