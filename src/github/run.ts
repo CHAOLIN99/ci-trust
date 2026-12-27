@@ -1,8 +1,7 @@
 import { field } from '../field.ts';
 import { readSteps, type JobSteps } from '../workflow/steps.ts';
 import { onlyJob, readJobs, type RunJobs } from './jobs.ts';
-import { savedCount } from './saved-count.ts';
-import { readUploads, type Uploads } from './uploads.ts';
+import { readUploads, savedCount, type Uploads } from './uploads.ts';
 
 /** Returns the body GitHub's API sends for a path, and throws unless the request succeeded. */
 export type Get = (path: string) => Promise<string>;
@@ -24,7 +23,7 @@ export async function loadRun(get: Get, repo: string, runId: string, testJob: st
     details.then((run) => allJobs(get, repo, run)).catch(unreadable),
     details.then((run) => get(workflowPath(repo, run))).then((workflow) => readSteps(workflow, testJob)).catch(unreadable),
     details.then((run) => earlierRuns(get, repo, run, testJob)).catch(unreadable),
-    details.then((run) => allArtifacts(get, repo, run)).then(readUploads).catch(unreadable),
+    details.then((run) => allUploads(get, repo, run)).catch(unreadable),
   ]);
   return { run, steps, earlier, uploads };
 }
@@ -39,13 +38,13 @@ async function earlierRuns(get: Get, repo: string, run: unknown, testJob: string
   if (!Array.isArray(runs)) return { status: 'unreadable', reason: 'not a list of runs' };
 
   const passed = await Promise.all(runs.filter(isOwn).slice(0, 10).map(async (earlier: unknown) => {
-    const [jobs, artifacts] = await Promise.all([
+    const [jobs, uploads] = await Promise.all([
       allJobs(get, repo, earlier),
       // R4 needs only the jobs, so a failure here costs this run's count and not its time.
-      allArtifacts(get, repo, earlier).catch(() => undefined),
+      allUploads(get, repo, earlier).catch(unreadable),
     ]);
     const job = onlyJob(jobs, testJob);
-    return job?.conclusion === 'success' ? { seconds: job.seconds, count: savedCount(artifacts, testJob) } : undefined;
+    return job?.conclusion === 'success' ? { seconds: job.seconds, count: savedCount(uploads, testJob) } : undefined;
   }));
   return {
     status: 'read',
@@ -78,8 +77,8 @@ async function allJobs(get: Get, repo: string, run: unknown): Promise<RunJobs> {
   return readJobs(await listAll(get, `${runPath(repo, run)}/attempts/${String(field(run, 'run_attempt'))}/jobs`, 'jobs'));
 }
 
-function allArtifacts(get: Get, repo: string, run: unknown): Promise<unknown> {
-  return listAll(get, `${runPath(repo, run)}/artifacts`, 'artifacts');
+async function allUploads(get: Get, repo: string, run: unknown): Promise<Uploads> {
+  return readUploads(await listAll(get, `${runPath(repo, run)}/artifacts`, 'artifacts'));
 }
 
 /** Joins all pages of a list into one response. */

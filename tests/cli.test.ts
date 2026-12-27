@@ -24,13 +24,10 @@ const earlier = (runs: Run[]) => ({
   [EARLIER]: JSON.stringify({
     workflow_runs: runs.map(({ jobs: [job], from = 1 }) => ({ id: job?.run_id, run_attempt: 1, repository: { id: 1 }, head_repository: { id: from } })),
   }),
-  ...Object.fromEntries(runs.flatMap(({ jobs, executed, saved = [`ci-trust-9f86d081-${String(executed)}`] }) => {
-    const path = `/repos/me/app/actions/runs/${String(jobs[0]?.run_id)}`;
-    return [
-      [`${path}/attempts/1/jobs?per_page=100&page=1`, JSON.stringify({ total_count: jobs.length, jobs })],
-      ...Object.entries(artifacts(jobs[0]?.run_id ?? 0, saved.length + 1, ['junit.xml', ...saved])),
-    ];
-  })),
+  ...Object.fromEntries(runs.flatMap(({ jobs, executed, saved = [`ci-trust-9f86d081-${String(executed)}`] }) => [
+    [`/repos/me/app/actions/runs/${String(jobs[0]?.run_id)}/attempts/1/jobs?per_page=100&page=1`, JSON.stringify({ total_count: jobs.length, jobs })],
+    ...Object.entries(artifacts(jobs[0]?.run_id ?? 0, saved.length + 1, ['junit.xml', ...saved])),
+  ])),
 });
 const ARTIFACTS = (id: number, number = 1) => `/repos/me/app/actions/runs/${String(id)}/artifacts?per_page=100&page=${String(number)}`;
 const artifacts = (id: number, total: number, names: string[], number = 1) => ({
