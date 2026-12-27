@@ -9,8 +9,9 @@ const JOBS = `${RUN}/attempts/2/jobs?per_page=100&page=`;
 const WORKFLOW = '/repos/me/app/contents/.github/workflows/ci.yml?ref=abc';
 const EARLIER = '/repos/me/app/actions/workflows/7/runs?branch=release%2F1&status=success&per_page=100&created=%3C2026-12-10T10%3A00%3A00Z';
 const run = { id: 200, run_attempt: 2, path: '.github/workflows/ci.yml', head_sha: 'abc', workflow_id: 7, created_at: '2026-12-10T10:00:00Z' };
-const UPLOADED = 'not proven: report: uploaded while the test job ran, but nothing shows that its tests ran then';
+const TRUSTED = { output: 'trusted', code: 0 };
 const NOT_UPLOADED = 'not proven: report: nothing shows that this exact file was uploaded while the test job ran';
+const NOT_THEN = 'not proven: report: not every test suite in it has a time at which the test job ran';
 const NO_TIME = 'not proven: job time: the run does not have exactly one finished test job';
 const FOUR_TIMES = 'job time: not enough history, 4 of 5 earlier runs';
 const FOUR_COUNTS = 'number of tests: not enough history, 4 of 5 earlier runs';
@@ -69,8 +70,8 @@ const page = (number: number, total: number, ...list: Job[]) => ({
 });
 const jobs = (...list: Job[]) => page(1, list.length, ...list);
 
-test.each(['healthy-pytest', 'healthy-vitest', 'healthy-jest'])('%s: only that the tests ran in this run is not proven', async (fixture) => {
-  expect(await main(args(fixture), github(fixture))).toEqual({ output: `unknown\n${UPLOADED}`, code: 2 });
+test.each(['healthy-pytest', 'healthy-vitest', 'healthy-jest'])('%s is trusted', async (fixture) => {
+  expect(await main(args(fixture), github(fixture))).toEqual(TRUSTED);
 });
 
 test.each([
@@ -115,12 +116,14 @@ test.each([
   ['the default branch cannot be read', { '/repos/me/app': '' }, 'earlier runs: SyntaxError: Unexpected end of JSON input'],
   ['the list of earlier runs is an error', { [EARLIER]: '{"message":"no"}' }, 'earlier runs: not a list of runs'],
   ['an earlier run cannot be loaded', { [EARLIER]: '{"workflow_runs":[{"id":9,"run_attempt":3,"repository":{"id":1},"head_repository":{"id":1}}]}' }, 'earlier runs: Error: 404 /repos/me/app/actions/runs/9/attempts/3/jobs?per_page=100&page=1'],
+  ['no step runs a known test command', { [WORKFLOW]: 'jobs: { test: { steps: [{ run: ./ci.sh }] } }' }, 'workflow file: no step runs a known test command, so a failure could go unseen'],
   ['the workflow file has no such job', { [WORKFLOW]: 'jobs: {}' }, 'workflow file: not exactly one job "test" with steps in the workflow'],
   ['the job list is an error', { [`${JOBS}1`]: '{"message":"no"}' }, `job list: not a list of jobs\n${NO_TIME}`],
   ['a page is missing', { ...page(1, 2, ['test', 'success']), ...page(2, 2) }, `job list: the response has 1 of 2 jobs\n${NO_TIME}`],
 ])('unknown when %s', async (_, changes, reason) => {
-  // Without the time of the test job, no upload can be matched to it.
-  const output = `unknown\nnot proven: ${reason}\n${`not proven: ${reason}`.includes(NO_TIME) ? NOT_UPLOADED : UPLOADED}`;
+  // Without the time of the test job, no upload or test can be matched to it.
+  const unmatched = `not proven: ${reason}`.includes(NO_TIME) ? `\n${NOT_UPLOADED}\n${NOT_THEN}` : '';
+  const output = `unknown\nnot proven: ${reason}${unmatched}`;
   expect(await main(args('healthy-jest'), github('healthy-jest', changes))).toEqual({ output, code: 2 });
 });
 
@@ -158,7 +161,7 @@ test('unknown when the report cannot be read and the job did not pass', async ()
 test('--require adds jobs, and a repeated name counts once', async () => {
   const more = ['--require', 'lint', '--require', 'lint', '--require', 'test'];
   expect((await main(args('healthy-jest', ...more), github('healthy-jest'))).output).toBe(
-    `unknown\nnot proven: required job "lint" is not in the run\n${UPLOADED}`,
+    'unknown\nnot proven: required job "lint" is not in the run',
   );
 });
 
@@ -173,9 +176,14 @@ test('a skipped job on the second page is found', async () => {
 });
 
 test.each([
-  ['in the first second of the test job', upload('healthy-jest', '2026-12-10T10:00:05Z'), UPLOADED],
-  ['in its last second', upload('healthy-jest', '2026-12-10T10:01:10Z'), UPLOADED],
-  ['on the second page', { ...artifacts(200, 2, ['log']), ...upload('healthy-jest', '2026-12-10T10:00:10Z', 2, 2) }, UPLOADED],
+  ['in the first second of the test job', upload('healthy-jest', '2026-12-10T10:00:05Z')],
+  ['in its last second', upload('healthy-jest', '2026-12-10T10:01:10Z')],
+  ['on the second page', { ...artifacts(200, 2, ['log']), ...upload('healthy-jest', '2026-12-10T10:00:10Z', 2, 2) }],
+])('a report uploaded %s is trusted', async (_, changes) => {
+  expect(await main(args('healthy-jest'), github('healthy-jest', changes))).toEqual(TRUSTED);
+});
+
+test.each([
   ['before the test job', upload('healthy-jest', '2026-12-10T10:00:04Z'), NOT_UPLOADED],
   ['after the test job', upload('healthy-jest', '2026-12-10T10:01:11Z'), NOT_UPLOADED],
   ['at an unknown time', upload('healthy-jest', ''), NOT_UPLOADED],
@@ -183,8 +191,15 @@ test.each([
   ['never', artifacts(200, 0, []), NOT_UPLOADED],
   ['in an incomplete list', { ...upload('healthy-jest', '2026-12-10T10:00:10Z', 1, 2), ...artifacts(200, 2, [], 2) }, 'not proven: report: the uploads of this run cannot be read (the response has 1 of 2 artifacts)'],
   ['in a list that is an error', { [ARTIFACTS(200)]: '{}' }, 'not proven: report: the uploads of this run cannot be read (not a list of artifacts)'],
-])('a report uploaded %s', async (_, changes, line) => {
+])('a report uploaded %s is not trusted', async (_, changes, line) => {
   expect(await main(args('healthy-jest'), github('healthy-jest', changes))).toEqual({ output: `unknown\n${line}`, code: 2 });
+});
+
+test('an old report is not trusted although this run uploaded it', async () => {
+  // Earlier runs as short as this one, so that R4 stays quiet.
+  const job = { name: 'test', conclusion: 'success', started_at: '2026-12-01T10:00:00Z', completed_at: '2026-12-01T10:00:10Z' };
+  const quick = earlier(history.map((run, index) => ({ ...run, jobs: [{ ...job, run_id: index + 1 }] })));
+  expect(await main(args('r4-too-fast'), github('r4-too-fast', quick))).toEqual({ output: `unknown\n${NOT_THEN}`, code: 2 });
 });
 
 test('forks do not push the 10 newest own runs out of the history', async () => {
@@ -196,14 +211,14 @@ test('forks do not push the 10 newest own runs out of the history', async () => 
 
 test('a count on the second page of artifacts is found', async () => {
   const pages = { ...artifacts(100, 2, ['junit.xml']), ...artifacts(100, 2, ['ci-trust-9f86d081-19'], 2) };
-  expect((await main(args('healthy-jest'), github('healthy-jest', pages))).output).toBe(`unknown\n${UPLOADED}`);
+  expect(await main(args('healthy-jest'), github('healthy-jest', pages))).toEqual(TRUSTED);
 });
 
 test('text from strangers cannot pass a runner command', async () => {
   const get = github('healthy-jest', jobs(['test', 'x\r\n::error::owned\u2028\u202e##[error]']));
   const { output } = await main(args('healthy-jest'), get);
   expect((await main(args('healthy-jest', '--json'), get)).output).toContain('"required job \\"test\\" concluded x ::error::owned # #[error]"');
-  expect(output).toBe('unknown\nnot proven: required job "test" concluded x ::error::owned # #[error]\n' + UPLOADED);
+  expect(output).toBe('unknown\nnot proven: required job "test" concluded x ::error::owned # #[error]');
 });
 
 test.each([

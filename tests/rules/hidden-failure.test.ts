@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { readReport, type Report } from '../../src/report/junit.ts';
-import { hiddenFailure } from '../../src/rules/hidden-failure.ts';
-import { readSteps, type JobSteps } from '../../src/workflow/steps.ts';
+import { hiddenFailure, unprovenCommands } from '../../src/rules/hidden-failure.ts';
+import { readSteps, type JobSteps, type Step } from '../../src/workflow/steps.ts';
 
 const noSteps: JobSteps = { status: 'read', steps: [] };
 const missing: Report = { status: 'missing' };
@@ -134,3 +134,42 @@ test.each(['npm test && (codecov || true)', 'npm test && { codecov || true; }', 
     expect(fires(step(run))).toBe(false);
   },
 );
+
+const command = (run: string, continueOnError = false): Step => ({ name: 'Test', run, continueOnError });
+
+test.each([
+  'npm test',
+  'npm ci && npm test',
+  'pytest a\npytest b',
+  'cd web; npx vitest run',
+  'pytest -k "a and (b)"',
+  'if [ -d web ]; then\n  npm test\nfi',
+  'npm test # || true',
+  'set -e\nnpm test',
+])('a failing test command fails the step: %j', (run) => {
+  expect(unprovenCommands([command('npm ci'), command(run)])).toEqual([]);
+});
+
+test.each([
+  'npm test || echo failed',
+  'npm test | tee log',
+  '(\n  npm test\n) || echo failed',
+  'npm test && echo done',
+  'npm test && npm test',
+  'npm test &',
+  '! npm test',
+  'if npm test; then echo ok; fi\nnpm test',
+  'echo $(npm test)',
+  'set +e\nnpm test\necho done',
+])('a failing test command could pass: %j', (run) => {
+  expect(unprovenCommands([command('npm test'), command(run)])).toEqual(['test step "Test" could pass although its test command failed']);
+});
+
+test('continue-on-error: true is left to R2, and an expression is not proven', () => {
+  expect(unprovenCommands([command('npm test', true)])).toEqual([]);
+  expect(unprovenCommands([{ ...command('npm test'), continueOnError: undefined }])).toHaveLength(1);
+});
+
+test('a script that is not a known test command proves nothing', () => {
+  expect(unprovenCommands([command('./ci.sh')])).toEqual(['no step runs a known test command, so a failure could go unseen']);
+});

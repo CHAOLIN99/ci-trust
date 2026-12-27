@@ -14,7 +14,7 @@ test.each([
   ['r3-fewer-tests', 8, 8, 0],
   ['r5-nothing-ran', 20, 0, 0],
 ])('%s: %i tests, %i executed, %i failed', (name, total, executed, failed) => {
-  expect(readReport(fixture(name))).toEqual({ status: 'read', total, executed, failed, sha256: expect.any(String) as string });
+  expect(readReport(fixture(name))).toEqual({ status: 'read', total, executed, failed, times: [Date.parse('2026-12-10T10:00:20Z')], sha256: expect.any(String) as string });
 });
 
 test('the SHA-256 is of the bytes in the file, also when they are not valid UTF-8', () => {
@@ -67,6 +67,23 @@ test.each([
   ['tags quoted in a failure', '<testsuite><testcase><failure><![CDATA[<testcase/><skipped/>]]></failure></testcase></testsuite>', 1, 1],
 ])('%s', (_, xml, total, executed) => {
   expect(parseJUnit(xml)).toMatchObject({ status: 'read', total, executed });
+});
+
+const at = (timestamp: string) => `<testsuite timestamp="${timestamp}"><testcase/></testsuite>`;
+const NOON = Date.parse('2026-12-10T12:00:00Z');
+test.each([
+  ['UTC', at('2026-12-10T12:00:00Z'), [NOON]],
+  ['no time zone, read as UTC', at('2026-12-10T12:00:00'), [NOON]],
+  ['an offset and microseconds', at('2026-12-10T14:00:00.500123+02:00'), [NOON + 500]],
+  ['a negative offset', at('2026-12-10T07:00:00-05:00'), [NOON]],
+  ['only a date', at('2026-12-10'), [NaN]],
+  ['text around the time', at('x2026-12-10T12:00:00Z'), [NaN]],
+  ['text after the time', at('2026-12-10T12:00:00Zx'), [NaN]],
+  ['a month that does not exist', at('2026-13-10T12:00:00Z'), [NaN]],
+  ['no time on one suite', `<testsuites>${at('2026-12-10T12:00:00Z')}<testsuite><testcase/></testsuite></testsuites>`, [NOON, NaN]],
+  ['a suite that only holds others', `<testsuite>${at('2026-12-10T12:00:00Z')}</testsuite>`, [NOON]],
+])('times: %s', (_, xml, times) => {
+  expect(parseJUnit(xml)).toMatchObject({ status: 'read', times });
 });
 
 test.each([
