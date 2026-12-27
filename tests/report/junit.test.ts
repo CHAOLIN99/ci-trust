@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { parseJUnit, readReport } from '../../src/report/junit.ts';
 
@@ -12,6 +15,15 @@ test.each([
   ['r5-nothing-ran', 20, 0, 0],
 ])('%s: %i tests, %i executed, %i failed', (name, total, executed, failed) => {
   expect(readReport(fixture(name))).toEqual({ status: 'read', total, executed, failed, sha256: expect.any(String) as string });
+});
+
+test('the SHA-256 is of the bytes in the file, also when they are not valid UTF-8', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'ci-trust-'));
+  const path = join(folder, 'junit.xml');
+  writeFileSync(path, Buffer.from('<testsuite><testcase name="\xff"/></testsuite>', 'latin1'));
+  const report = readReport(path);
+  rmSync(folder, { recursive: true });
+  expect(report).toMatchObject({ sha256: 'c189eafbf04d333dc6c3ca78f42b38505bc22ec73c75ad6247bff5fa9170d629' });
 });
 
 test('a report that does not exist is missing', () => {

@@ -123,7 +123,7 @@ test.each([
   ['a page is missing', { ...page(1, 2, ['test', 'success']), ...page(2, 2) }, `job list: the response has 1 of 2 jobs\n${NO_TIME}`],
 ])('unknown when %s', async (_, changes, reason) => {
   // Without the time of the test job, no upload can be matched to it.
-  const output = `unknown\nnot proven: ${reason}\n${NO_TIME.endsWith(reason) || reason.includes(NO_TIME) ? NOT_UPLOADED : UPLOADED}`;
+  const output = `unknown\nnot proven: ${reason}\n${`not proven: ${reason}`.includes(NO_TIME) ? NOT_UPLOADED : UPLOADED}`;
   expect(await main(args('healthy-jest'), github('healthy-jest', changes))).toEqual({ output, code: 2 });
 });
 
@@ -184,6 +184,7 @@ test.each([
   ['at an unknown time', upload('healthy-jest', ''), NOT_UPLOADED],
   ['with other contents', upload('healthy-vitest', '2026-12-10T10:00:10Z'), NOT_UPLOADED],
   ['never', artifacts(200, 0, []), NOT_UPLOADED],
+  ['in an incomplete list', { ...upload('healthy-jest', '2026-12-10T10:00:10Z', 1, 2), ...artifacts(200, 2, [], 2) }, 'not proven: report: the uploads of this run cannot be read (the response has 1 of 2 artifacts)'],
   ['in a list that is an error', { [ARTIFACTS(200)]: '{}' }, 'not proven: report: the uploads of this run cannot be read (not a list of artifacts)'],
 ])('a report uploaded %s', async (_, changes, line) => {
   expect(await main(args('healthy-jest'), github('healthy-jest', changes))).toEqual({ output: `unknown\n${line}`, code: 2 });

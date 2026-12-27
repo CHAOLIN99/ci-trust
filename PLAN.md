@@ -91,7 +91,7 @@ One checkbox is one PR of at most 400 changed lines. A deep clean follows every 
 - [x] Trial: this repo's CI uploads its report unzipped, and its count. GitHub lists the count in the name and the SHA-256 of the report itself. A full rerun can use the same names, and the list then has only the files of the newest attempt. Not tried: rerunning only the failed jobs.
 - [x] R3, and R4 on the default branch too. A run in which a rule fired must save no count; that is the Action's job (M3).
 - [x] Tie the report to the run: its SHA-256 is that of an artifact uploaded while the test job ran. That shows this run uploaded the report, not that the tests ran in it: a report from a cache matches too, and GitHub does not say which job made an upload. Only a file uploaded unzipped (`archive: false`) can match.
-- [ ] Decide whether anything may be `trusted`, and on what evidence. Until then the best verdict is `unknown`.
+- [ ] Decide whether anything may be `trusted`, and on what evidence. First find out whether GitHub computes an artifact's SHA-256 or stores what the uploader sent. Until then the best verdict is `unknown`.
 
 **M3: GitHub Action**
 - [ ] `action.yml` with a job summary, which saves the test count unless a rule fired; `dist/` is built and CI checks that it matches the source. Decide whether `unknown` turns the Action red: if it does, a new project never collects the 5 successful runs R3 and R4 need.

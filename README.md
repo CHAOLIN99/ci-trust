@@ -12,7 +12,7 @@ node src/main.ts check --repo owner/name --run 123456 --report junit.xml --test-
 
 It prints `suspicious` (exit code 1) or `unknown` (2) with the reasons. Set `GH_TOKEN` for private repos, and for more than two checks an hour: each one makes about 26 requests, and GitHub allows 60 an hour without a token.
 
-It also says whether the run uploaded this exact report while the test job ran. For that, upload the report unzipped (`archive: false` in `actions/upload-artifact`): GitHub lists the SHA-256 of the uploaded file, and a zip has another one.
+It also says when it can show that the run uploaded this exact report while the test job ran. For that, upload the report unzipped (`archive: false` in `actions/upload-artifact`): GitHub lists the SHA-256 of the uploaded file, and a zip has another one.
 
 ## What it catches
 
