@@ -1,7 +1,10 @@
+import { createHash } from 'node:crypto';
 import { field } from '../field.ts';
 
 /** The files a run uploaded; GitHub gives the SHA-256 of a file as `sha256:<hex>`. */
-export type Uploads = { status: 'unreadable'; reason: string } | { status: 'read'; files: { digest: unknown; time: number }[] };
+export type Uploads =
+  | { status: 'unreadable'; reason: string }
+  | { status: 'read'; files: { name: string; digest: unknown; time: number }[] };
 
 /** Takes GitHub's "list workflow run artifacts" response, already parsed. */
 export function readUploads(response: unknown): Uploads {
@@ -11,6 +14,21 @@ export function readUploads(response: unknown): Uploads {
   if (total !== artifacts.length) {
     return { status: 'unreadable', reason: `the response has ${String(artifacts.length)} of ${String(total)} artifacts` };
   }
-  const files = artifacts.map((file) => ({ digest: field(file, 'digest'), time: Date.parse(String(field(file, 'created_at'))) }));
+  const files = artifacts.map((file) => ({
+    name: String(field(file, 'name')),
+    digest: field(file, 'digest'),
+    time: Date.parse(String(field(file, 'created_at'))),
+  }));
   return { status: 'read', files };
+}
+
+/** The number of executed tests that a run saved in an upload's name, so that nothing has to be downloaded. */
+export function savedCount(uploads: Uploads, testJob: string): number | undefined {
+  if (uploads.status !== 'read') return undefined;
+  const job = createHash('sha256').update(testJob).digest('hex').slice(0, 8);
+  // A run in which no test ran has nothing to compare with.
+  const pattern = new RegExp(`^ci-trust-${job}-([1-9]\\d*)$`);
+  const counts = uploads.files.flatMap(({ name }) => pattern.exec(name)?.[1] ?? []);
+  // Several jobs can share a name, and then nothing tells which count is meant.
+  return counts.length === 1 ? Number(counts[0]) : undefined;
 }
