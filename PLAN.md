@@ -62,7 +62,7 @@ R3 and R4 need at least 5 earlier runs; below that they answer "not enough histo
 - Every required job concluded `success`.
 - The report's SHA-256 is that of a file the run uploaded while the test job ran.
 - Every suite with tests has a `timestamp` within the test job's time. One without a time zone is read as UTC, which jest-junit writes; on a runner in another zone the answer is `unknown`.
-- A step without an `if:` runs a known test command. In every step that runs one, it is part of the last statement, with no pipe, `||`, `!`, `&` or parentheses, and `continue-on-error` is not an expression. The last command decides a step's result in every shell; an earlier one may fail unseen.
+- A step without an `if:` runs a known test command. In every step that runs one, it is part of the last statement, with no pipe, `||`, `!`, `&`, backticks or parentheses, nothing before it exits the step early as passed, and `continue-on-error` is not an expression. The last command decides a step's result in every shell; an earlier one may fail unseen.
 
 Known gaps: a test script in `package.json` that hides its own failure, a `trap` that changes the exit code, `continue-on-error` on the whole job, a pull request whose merged workflow file differs from the one at its head commit, and a report written by something else than the known command, such as a custom script in the same job or another job that ran at the same time.
 

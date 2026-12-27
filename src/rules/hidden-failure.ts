@@ -12,6 +12,8 @@ const LAUNCHERS = new Set([
   ...['then', 'else', 'do', '{', '!'],
 ]);
 const PYTHON = /(^|\/)python[\d.]*$/;
+// Such as `[ -d web ] || exit 0`: the step passes without reaching its last command.
+const EARLY_EXIT = /\bexit\b(?!\s+[1-9])/;
 const TAKES_VALUE = new Set(['workspace', 'timeout']);
 
 export function hiddenFailure(jobConclusion: string, job: JobSteps, report: Report): Finding | undefined {
@@ -48,12 +50,12 @@ export function unprovenCommands(steps: Step[]): string[] {
 function failsWithItsTests(step: Step): boolean {
   const statements = unquotedStatements(step);
   const last = statements.pop() ?? '';
-  const plain = !/[|()!]|(?<!&)&(?!&)/.test(last.replaceAll(/>&\d/g, ''));
-  return step.continueOnError !== undefined && plain && runsTests(last) && !statements.some(mentionsTests);
+  const plain = !/[|()!`]|(?<!&)&(?!&)/.test(last.replaceAll(/>&\d/g, ''));
+  return step.continueOnError !== undefined && plain && runsTests(last) && !statements.some((statement) => mentionsTests(statement) || EARLY_EXIT.test(statement));
 }
 
 function mentionsTests(statement: string): boolean {
-  return runsTests(statement.replace(/^\s*(if|elif|while|until)\s/, ''));
+  return runsTests(statement.replace(/^\s*((then|else|do)\s+)?(if|elif|while|until)\s/, ''));
 }
 
 // Without the quotes, a `#` in a test name does not start a comment.
@@ -104,9 +106,9 @@ function isTestCommand(command: string): boolean {
   return false;
 }
 
-// Quoted text with spaces is one argument, as in `python -c "import pytest"`, not a command.
+// Quoted text is one argument, as in `python -c "import pytest"`, not a command, a comment or the end of one.
 function unquoted(command: string): string {
-  return command.replaceAll(/"[^"]*"|'[^']*'/g, (text) => (/\s/.test(text) ? 'text' : text.slice(1, -1)));
+  return command.replaceAll(/"(?:\\.|[^"\\])*"|'[^']*'/g, (text) => (/[\s#;]/.test(text) ? 'text' : text.slice(1, -1)));
 }
 
 function isPrefix(word: string): boolean {
