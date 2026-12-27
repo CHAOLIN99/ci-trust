@@ -21,7 +21,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: sh scripts/check.sh
-      # Trial for R3 (PLAN.md, M2): GitHub lists the name and SHA-256 of each upload, so neither needs a download.
+      # For R3 (PLAN.md, M2): GitHub lists the name and SHA-256 of each upload, so neither needs a download.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: junit.xml

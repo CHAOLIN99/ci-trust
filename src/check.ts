@@ -1,5 +1,5 @@
-import { onlyJob, type Job, type RunJobs } from './github/jobs.ts';
-import type { Earlier } from './github/run.ts';
+import { jobsNamed, onlyJob, type Job, type RunJobs } from './github/jobs.ts';
+import type { Earlier, LoadedRun } from './github/run.ts';
 import type { Report } from './report/junit.ts';
 import type { Finding } from './rules/finding.ts';
 import { hiddenFailure } from './rules/hidden-failure.ts';
@@ -8,12 +8,8 @@ import { nothingRan } from './rules/nothing-ran.ts';
 import { skippedJob } from './rules/skipped-job.ts';
 import { MIN_RUNS, tooFast } from './rules/too-fast.ts';
 import type { Verdict } from './verdict.ts';
-import type { JobSteps } from './workflow/steps.ts';
 
-export interface Evidence {
-  run: RunJobs;
-  steps: JobSteps;
-  earlier: Earlier;
+interface Evidence extends LoadedRun {
   report: Report;
 }
 
@@ -26,10 +22,9 @@ export interface Result {
 
 export function check(testJob: string, otherJobs: string[], { run, steps, earlier, report }: Evidence): Result {
   const required = [...new Set([testJob, ...otherJobs])];
-  const testJobs = run.status === 'read' ? run.jobs.filter((job) => job.name === testJob) : [];
+  const testJobs = jobsNamed(run, testJob);
   const passed = testJobs.length > 0 && testJobs.every((job) => job.conclusion === 'success');
   const conclusion = passed ? 'success' : 'not success';
-
   const timed = onlyJob(run, testJob);
 
   const findings = [
@@ -40,7 +35,7 @@ export function check(testJob: string, otherJobs: string[], { run, steps, earlie
     noReport(conclusion, report),
   ].filter((finding) => finding !== undefined);
   const unproven = [
-    ...(run.status === 'read' ? required.flatMap((name) => unprovenJob(name, run.jobs)) : [`job list: ${run.reason}`]),
+    ...(run.status === 'read' ? required.flatMap((name) => unprovenJob(name, run)) : [`job list: ${run.reason}`]),
     ...(steps.status === 'read' ? [] : [`workflow file: ${steps.reason}`]),
     ...(report.status === 'read' ? [] : [`report: ${report.status === 'missing' ? 'missing' : report.reason}`]),
     ...unprovenTime(timed, earlier),
@@ -57,8 +52,8 @@ function unprovenTime(job: Job | undefined, earlier: Earlier): string[] {
   return found < MIN_RUNS ? [`job time: not enough history, ${String(found)} of ${String(MIN_RUNS)} earlier runs`] : [];
 }
 
-function unprovenJob(name: string, jobs: { name: string; conclusion: string | null }[]): string[] {
-  const conclusions = jobs.filter((job) => job.name === name).map((job) => job.conclusion);
+function unprovenJob(name: string, run: RunJobs): string[] {
+  const conclusions = jobsNamed(run, name).map((job) => job.conclusion);
   if (conclusions.length === 0) return [`required job "${name}" is not in the run`];
   // A skipped job is R1's finding, not a missing input.
   const other = conclusions.filter((conclusion) => conclusion !== 'success' && conclusion !== 'skipped');

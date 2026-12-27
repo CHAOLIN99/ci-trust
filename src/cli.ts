@@ -23,7 +23,10 @@ function parse(args: string[]) {
       args,
       allowPositionals: true,
       options: {
-        ...{ repo: string, run: string, report: string, 'test-job': string },
+        repo: string,
+        run: string,
+        report: string,
+        'test-job': string,
         require: { type: 'string', multiple: true, default: [] },
         json: { type: 'boolean', default: false },
       },

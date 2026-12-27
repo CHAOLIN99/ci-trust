@@ -1,6 +1,6 @@
 # ci-trust
 
-**A green check says nothing failed. It does not say anything ran.** `ci-trust` is a planned command-line tool and GitHub Action that tells you whether a CI result is evidence.
+**A green check says nothing failed. It does not say anything ran.** `ci-trust` is a command-line tool, and later a GitHub Action, that tells you whether a CI result is evidence.
 
 > **Status: early.** Nothing is published yet, and no run is called trusted until test counts can be compared too. The design and build order are in [PLAN.md](PLAN.md).
 

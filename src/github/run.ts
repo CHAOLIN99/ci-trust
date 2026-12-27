@@ -8,7 +8,7 @@ export type Get = (path: string) => Promise<string>;
 /** How long the test job took in earlier runs where it passed. */
 export type Earlier = { status: 'unreadable'; reason: string } | { status: 'read'; seconds: number[] };
 
-interface LoadedRun {
+export interface LoadedRun {
   run: RunJobs;
   steps: JobSteps;
   earlier: Earlier;
