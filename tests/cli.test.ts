@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
+import { action } from '../src/action.ts';
 import { main } from '../src/cli.ts';
 import type { Get } from '../src/github/run.ts';
 
@@ -72,6 +73,16 @@ const jobs = (...list: Job[]) => page(1, list.length, ...list);
 
 test.each(['healthy-pytest', 'healthy-vitest', 'healthy-jest'])('%s is trusted', async (fixture) => {
   expect(await main(args(fixture), github(fixture))).toEqual(TRUSTED);
+});
+
+test('the Action reports a trusted run as a notice', async () => {
+  const env = { GITHUB_REPOSITORY: 'me/app', GITHUB_RUN_ID: '200', TEST_JOB: 'test', REPORT: `${folder('healthy-jest')}/junit.xml` };
+  expect(await action(env, github('healthy-jest'))).toEqual({
+    log: 'trusted\n::notice title=ci-trust::trusted',
+    summary: '### ci-trust: trusted\n\nNo sign that this green result is an accident.\n\n```\ntrusted\n```\n',
+    saved: { name: 'ci-trust-9f86d081-19', count: 19 },
+    code: 0,
+  });
 });
 
 test.each([

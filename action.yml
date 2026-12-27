@@ -1,0 +1,35 @@
+name: ci-trust
+description: Tells whether a green CI run is evidence that the tests ran and passed.
+inputs:
+  test-job:
+    description: The job that ran the tests, by the name GitHub shows for it.
+    required: true
+  report:
+    description: Path of the JUnit report that the test job uploaded.
+    required: true
+  require:
+    description: Other jobs that must have passed, one name per line.
+    default: ''
+  token:
+    description: Token with `contents` and `actions` read access.
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    - id: check
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/dist/action.js"
+      env:
+        GITHUB_TOKEN: ${{ inputs.token }}
+        TEST_JOB: ${{ inputs.test-job }}
+        REPORT: ${{ inputs.report }}
+        REQUIRE: ${{ inputs.require }}
+        COUNT_FILE: ${{ runner.temp }}/ci-trust-count.txt
+    # Later runs read the count from the name of this upload. Skipped when a rule fired, because the step above failed.
+    - if: steps.check.outputs.count-name != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ steps.check.outputs.count-name }}
+        path: ${{ runner.temp }}/ci-trust-count.txt
+        # Rerunning only this job uses the same name again.
+        overwrite: true

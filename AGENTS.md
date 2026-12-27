@@ -6,7 +6,7 @@ Agent instructions (`CLAUDE.md` is a symlink to this file). Budget: 80 lines, ch
 
 ## What is here
 
-Verdicts and their exit codes in `src/verdict.ts`. Sample runs for every rule in `tests/fixtures/` (see its README). The JUnit reader is `src/report/`, the workflow reader `src/workflow/`, everything read from GitHub `src/github/`; the rules are in `src/rules/`. The command starts in `src/main.ts`; `src/check.ts` turns the evidence into a verdict.
+Verdicts and their exit codes in `src/verdict.ts`. Sample runs for every rule in `tests/fixtures/` (see its README). The JUnit reader is `src/report/`, the workflow reader `src/workflow/`, everything read from GitHub `src/github/`; the rules are in `src/rules/`. The command starts in `src/main.ts`; `src/check.ts` turns the evidence into a verdict. The Action is `action.yml` and `src/action.ts`; GitHub runs its bundle in `dist/`, so run `pnpm build` after changing `src/` and commit the result.
 
 ## Commands
 
@@ -19,7 +19,7 @@ sh scripts/deep-clean-due.sh   # merged PRs since the last deep clean
 
 ## Domain rules
 
-1. **Missing input is `unknown`, never `trusted`.** No report, no history, an API error or a parse error must not end in exit code 0.
+1. **Missing input is `unknown`, never `trusted`.** No report, no history, an API error or a parse error must not end in exit code 0 of the command. In the Action `unknown` is a warning (PLAN.md section 3).
 2. **Count executed tests, not listed tests.** A report with 50 tests and 50 skipped ran nothing.
 3. **Rules are pure.** `src/rules/` takes data and returns a finding with its evidence. No network, no file access, no clock.
 4. **Every rule has two fixtures:** one run it must catch and one healthy run it must leave alone.

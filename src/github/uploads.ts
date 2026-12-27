@@ -22,12 +22,16 @@ export function readUploads(response: unknown): Uploads {
   return { status: 'read', files };
 }
 
+/** The name of the upload that saves how many tests the job executed. */
+export function countName(testJob: string, count: number | string): string {
+  return `ci-trust-${createHash('sha256').update(testJob).digest('hex').slice(0, 8)}-${String(count)}`;
+}
+
 /** The number of executed tests that a run saved in an upload's name, so that nothing has to be downloaded. */
 export function savedCount(uploads: Uploads, testJob: string): number | undefined {
   if (uploads.status !== 'read') return undefined;
-  const job = createHash('sha256').update(testJob).digest('hex').slice(0, 8);
   // A run in which no test ran has nothing to compare with.
-  const pattern = new RegExp(`^ci-trust-${job}-([1-9]\\d*)$`);
+  const pattern = new RegExp(`^${countName(testJob, '([1-9]\\d*)')}$`);
   const counts = uploads.files.flatMap(({ name }) => pattern.exec(name)?.[1] ?? []);
   // Several jobs can share a name, and then nothing tells which count is meant.
   return counts.length === 1 ? Number(counts[0]) : undefined;
