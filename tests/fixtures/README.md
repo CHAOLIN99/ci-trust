@@ -17,4 +17,4 @@ Each folder is one finished run of a workflow whose required job is `test`. Ever
 - `junit.xml`: real output of pytest 9.2, Vitest 5.1 or jest-junit on a small sample suite. Host name, date and paths were replaced; only R4's report is older than its run. Absent when the run wrote none.
 - `jobs.json`: written by hand in the shape of GitHub's "list jobs for a workflow run" response, copied from this repo's own runs and cut to the fields the rules need; the `Post Run` steps are left out. A skipped job has no steps and equal start and end times, as in the real response.
 - `workflow.yml`: written by hand; never run on GitHub.
-- `history.json`, one file shared by every run: five earlier default-branch runs, newest last, with job times and executed tests. Our own format, not GitHub's; it may change in M2.
+- `history.json`, one file shared by every run: five earlier default-branch runs, newest last, with job times and executed tests. Our own format, not GitHub's.

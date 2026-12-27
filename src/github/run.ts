@@ -1,12 +1,13 @@
 import { field } from '../field.ts';
 import { readSteps, type JobSteps } from '../workflow/steps.ts';
 import { onlyJob, readJobs, type RunJobs } from './jobs.ts';
+import { savedCount } from './saved-count.ts';
 
 /** Returns the body GitHub's API sends for a path, and throws unless the request succeeded. */
 export type Get = (path: string) => Promise<string>;
 
-/** How long the test job took in earlier runs where it passed. */
-export type Earlier = { status: 'unreadable'; reason: string } | { status: 'read'; seconds: number[] };
+/** From earlier default-branch runs where the test job passed: how long it took, and how many tests it executed. */
+export type Earlier = { status: 'unreadable'; reason: string } | { status: 'read'; seconds: number[]; counts: number[] };
 
 export interface LoadedRun {
   run: RunJobs;
@@ -26,14 +27,34 @@ export async function loadRun(get: Get, repo: string, runId: string, testJob: st
 }
 
 async function earlierRuns(get: Get, repo: string, run: unknown, testJob: string): Promise<Earlier> {
-  const query = `status=success&per_page=10&created=${encodeURIComponent(`<${String(field(run, 'created_at'))}`)}`;
+  const branch = field(JSON.parse(await get(`/repos/${repo}`)), 'default_branch');
+  if (typeof branch !== 'string') return { status: 'unreadable', reason: 'no default branch' };
+  const before = `<${String(field(run, 'created_at'))}`;
+  const query = `branch=${encodeURIComponent(branch)}&status=success&per_page=100&created=${encodeURIComponent(before)}`;
   const response: unknown = JSON.parse(await get(`/repos/${repo}/actions/workflows/${String(field(run, 'workflow_id'))}/runs?${query}`));
   const runs = field(response, 'workflow_runs');
   if (!Array.isArray(runs)) return { status: 'unreadable', reason: 'not a list of runs' };
 
-  const jobs = await Promise.all(runs.map(async (earlier: unknown) => onlyJob(await allJobs(get, repo, earlier), testJob)));
-  const seconds = jobs.map((job) => (job?.conclusion === 'success' ? job.seconds : undefined));
-  return { status: 'read', seconds: seconds.filter((time) => time !== undefined) };
+  const passed = await Promise.all(runs.filter(isOwn).slice(0, 10).map(async (earlier: unknown) => {
+    const [jobs, artifacts] = await Promise.all([
+      allJobs(get, repo, earlier),
+      // R4 needs only the jobs, so a failure here costs this run's count and not its time.
+      listAll(get, `${runPath(repo, earlier)}/artifacts`, 'artifacts').catch(() => undefined),
+    ]);
+    const job = onlyJob(jobs, testJob);
+    return job?.conclusion === 'success' ? { seconds: job.seconds, count: savedCount(artifacts, testJob) } : undefined;
+  }));
+  return {
+    status: 'read',
+    seconds: passed.map((run) => run?.seconds).filter((time) => time !== undefined),
+    counts: passed.map((run) => run?.count).filter((count) => count !== undefined),
+  };
+}
+
+/** A pull request from a fork can come from a branch that has the default branch's name. */
+function isOwn(run: unknown): boolean {
+  const source = field(field(run, 'head_repository'), 'id');
+  return source !== undefined && source === field(field(run, 'repository'), 'id');
 }
 
 function unreadable(error: unknown) {
@@ -46,15 +67,23 @@ function workflowPath(repo: string, run: unknown): string {
   return `/repos/${repo}/contents/${file}?ref=${encodeURIComponent(String(field(run, 'head_sha')))}`;
 }
 
+function runPath(repo: string, run: unknown): string {
+  return `/repos/${repo}/actions/runs/${String(field(run, 'id'))}`;
+}
+
 async function allJobs(get: Get, repo: string, run: unknown): Promise<RunJobs> {
-  const path = `/repos/${repo}/actions/runs/${String(field(run, 'id'))}/attempts/${String(field(run, 'run_attempt'))}/jobs`;
-  const jobs: unknown[] = [];
+  return readJobs(await listAll(get, `${runPath(repo, run)}/attempts/${String(field(run, 'run_attempt'))}/jobs`, 'jobs'));
+}
+
+/** Joins all pages of a list into one response. */
+async function listAll(get: Get, path: string, name: string): Promise<unknown> {
+  const items: unknown[] = [];
   for (let page = 1; ; page += 1) {
     const response: unknown = JSON.parse(await get(`${path}?per_page=100&page=${String(page)}`));
-    const batch = field(response, 'jobs');
-    if (!Array.isArray(batch)) return readJobs(response);
-    jobs.push(...(batch as unknown[]));
+    const batch = field(response, name);
+    if (!Array.isArray(batch)) return response;
+    items.push(...(batch as unknown[]));
     const total = field(response, 'total_count');
-    if (batch.length === 0 || jobs.length === total) return readJobs({ total_count: total, jobs });
+    if (batch.length === 0 || items.length === total) return { total_count: total, [name]: items };
   }
 }

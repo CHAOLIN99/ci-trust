@@ -1,12 +1,14 @@
-import { jobsNamed, onlyJob, type Job, type RunJobs } from './github/jobs.ts';
+import { jobsNamed, onlyJob, type RunJobs } from './github/jobs.ts';
 import type { Earlier, LoadedRun } from './github/run.ts';
 import type { Report } from './report/junit.ts';
+import { fewerTests } from './rules/fewer-tests.ts';
 import type { Finding } from './rules/finding.ts';
 import { hiddenFailure } from './rules/hidden-failure.ts';
 import { noReport } from './rules/no-report.ts';
 import { nothingRan } from './rules/nothing-ran.ts';
 import { skippedJob } from './rules/skipped-job.ts';
-import { MIN_RUNS, tooFast } from './rules/too-fast.ts';
+import { tooFast } from './rules/too-fast.ts';
+import { MIN_RUNS } from './rules/usual.ts';
 import type { Verdict } from './verdict.ts';
 
 interface Evidence extends LoadedRun {
@@ -30,6 +32,7 @@ export function check(testJob: string, otherJobs: string[], { run, steps, earlie
   const findings = [
     skippedJob(required, run),
     hiddenFailure(conclusion, steps, report),
+    fewerTests(report, earlier),
     tooFast(timed, earlier),
     nothingRan(report),
     noReport(conclusion, report),
@@ -37,19 +40,25 @@ export function check(testJob: string, otherJobs: string[], { run, steps, earlie
   const unproven = [
     ...(run.status === 'read' ? required.flatMap((name) => unprovenJob(name, run)) : [`job list: ${run.reason}`]),
     ...(steps.status === 'read' ? [] : [`workflow file: ${steps.reason}`]),
-    ...(report.status === 'read' ? [] : [`report: ${report.status === 'missing' ? 'missing' : report.reason}`]),
-    ...unprovenTime(timed, earlier),
-    // Nothing is `trusted` before R3 can compare them.
-    'number of tests: not compared with earlier runs',
+    ...(timed?.seconds === undefined ? ['job time: the run does not have exactly one finished test job'] : []),
+    ...unprovenHistory(earlier),
+    `report: ${unprovenReport(report)}`,
   ];
   return { verdict: findings.length > 0 ? 'suspicious' : 'unknown', findings, unproven };
 }
 
-function unprovenTime(job: Job | undefined, earlier: Earlier): string[] {
-  if (job?.seconds === undefined) return ['job time: the run does not have exactly one finished test job'];
+function unprovenReport(report: Report): string {
+  // Nothing is `trusted` before the report is tied to the run (PLAN.md, M2).
+  if (report.status === 'read') return 'nothing shows that it came from this run';
+  return report.status === 'missing' ? 'missing' : report.reason;
+}
+
+function unprovenHistory(earlier: Earlier): string[] {
   if (earlier.status !== 'read') return [`earlier runs: ${earlier.reason}`];
-  const found = earlier.seconds.length;
-  return found < MIN_RUNS ? [`job time: not enough history, ${String(found)} of ${String(MIN_RUNS)} earlier runs`] : [];
+  const history = Object.entries({ 'job time': earlier.seconds.length, 'number of tests': earlier.counts.length });
+  return history
+    .filter(([, found]) => found < MIN_RUNS)
+    .map(([name, found]) => `${name}: not enough history, ${String(found)} of ${String(MIN_RUNS)} earlier runs`);
 }
 
 function unprovenJob(name: string, run: RunJobs): string[] {
