@@ -32,29 +32,34 @@ function hiddenBy(step: Step): string[] {
   return setting.map((name) => `test step ${JSON.stringify(step.name)} can hide failures with "${name}"`);
 }
 
-/** Why a test command could fail without failing the job, in ways R2 does not report. */
+/** Why a test command could fail, or not run, without failing the job, in ways R2 does not report. */
 export function unprovenCommands(steps: Step[]): string[] {
-  const testSteps = steps.filter((step) => statementsOf(step).some(mentionsTests));
-  if (testSteps.length === 0) return ['no step runs a known test command, so a failure could go unseen'];
-  return testSteps
-    .filter((step) => !failsWithItsTests(step))
-    .map((step) => `test step ${JSON.stringify(step.name)} could pass although its test command failed`);
+  const testSteps = steps.filter((step) => unquotedStatements(step).some(mentionsTests));
+  return [
+    ...(testSteps.some((step) => !step.conditional) ? [] : ['no step without an "if:" runs a known test command, so a failure could go unseen']),
+    ...testSteps
+      .filter((step) => !failsWithItsTests(step))
+      .map((step) => `test step ${JSON.stringify(step.name)} could pass although its test command failed`),
+  ];
 }
 
-// Accepts only the plain forms, because a shell has too many ways to drop an exit code to list them all.
+// The last command decides the result of a step in every shell. After an earlier one fails, PowerShell goes on,
+// and so does bash inside a condition or a list, or after `set +e`.
 function failsWithItsTests(step: Step): boolean {
-  const statements = statementsOf(step);
-  // A pipe or `||` may follow a whole block, so one anywhere in the step counts.
-  if (step.continueOnError === undefined || statements.some((statement) => /\||\bset \+/.test(statement))) return false;
-  return statements.filter(mentionsTests).every((statement) => {
-    // The shell goes on after `npm test && x` fails, so only the last command may be the test.
-    const [last = '', ...before] = statement.split('&&').reverse();
-    return isTestCommand(last) && !/[&()!]/.test(unquoted(last)) && !before.some(runsTests);
-  });
+  const statements = unquotedStatements(step);
+  const last = statements.pop() ?? '';
+  const plain = !/[|()!]|(?<!&)&(?!&)/.test(last.replaceAll(/>&\d/g, ''));
+  return step.continueOnError !== undefined && plain && runsTests(last) && !statements.some(mentionsTests);
 }
 
 function mentionsTests(statement: string): boolean {
   return runsTests(statement.replace(/^\s*(if|elif|while|until)\s/, ''));
+}
+
+// Without the quotes, a `#` in a test name does not start a comment.
+function unquotedStatements(step: Step): string[] {
+  const run = step.run.split('\n').map(unquoted).join('\n');
+  return statementsOf({ ...step, run }).filter((statement) => statement.trim() !== '');
 }
 
 function statementsOf(step: Step): string[] {

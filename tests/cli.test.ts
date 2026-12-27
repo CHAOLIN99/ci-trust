@@ -116,7 +116,7 @@ test.each([
   ['the default branch cannot be read', { '/repos/me/app': '' }, 'earlier runs: SyntaxError: Unexpected end of JSON input'],
   ['the list of earlier runs is an error', { [EARLIER]: '{"message":"no"}' }, 'earlier runs: not a list of runs'],
   ['an earlier run cannot be loaded', { [EARLIER]: '{"workflow_runs":[{"id":9,"run_attempt":3,"repository":{"id":1},"head_repository":{"id":1}}]}' }, 'earlier runs: Error: 404 /repos/me/app/actions/runs/9/attempts/3/jobs?per_page=100&page=1'],
-  ['no step runs a known test command', { [WORKFLOW]: 'jobs: { test: { steps: [{ run: ./ci.sh }] } }' }, 'workflow file: no step runs a known test command, so a failure could go unseen'],
+  ['no step runs a known test command', { [WORKFLOW]: 'jobs: { test: { steps: [{ run: ./ci.sh }] } }' }, 'workflow file: no step without an "if:" runs a known test command, so a failure could go unseen'],
   ['the workflow file has no such job', { [WORKFLOW]: 'jobs: {}' }, 'workflow file: not exactly one job "test" with steps in the workflow'],
   ['the job list is an error', { [`${JOBS}1`]: '{"message":"no"}' }, `job list: not a list of jobs\n${NO_TIME}`],
   ['a page is missing', { ...page(1, 2, ['test', 'success']), ...page(2, 2) }, `job list: the response has 1 of 2 jobs\n${NO_TIME}`],
@@ -199,7 +199,10 @@ test('an old report is not trusted although this run uploaded it', async () => {
   // Earlier runs as short as this one, so that R4 stays quiet.
   const job = { name: 'test', conclusion: 'success', started_at: '2026-12-01T10:00:00Z', completed_at: '2026-12-01T10:00:10Z' };
   const quick = earlier(history.map((run, index) => ({ ...run, jobs: [{ ...job, run_id: index + 1 }] })));
-  expect(await main(args('r4-too-fast'), github('r4-too-fast', quick))).toEqual({ output: `unknown\n${NOT_THEN}`, code: 2 });
+  expect(await main(args('r4-too-fast'), github('r4-too-fast', quick))).toEqual({
+    output: `unknown\nnot proven: workflow file: no step without an "if:" runs a known test command, so a failure could go unseen\n${NOT_THEN}`,
+    code: 2,
+  });
 });
 
 test('forks do not push the 10 newest own runs out of the history', async () => {

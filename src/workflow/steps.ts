@@ -6,6 +6,8 @@ export interface Step {
   run: string;
   /** Undefined when it is an expression, which only GitHub can evaluate. */
   continueOnError: boolean | undefined;
+  /** Has an `if:`, so it may not have run. */
+  conditional: boolean;
 }
 
 export type JobSteps = { status: 'unreadable'; reason: string } | { status: 'read'; steps: Step[] };
@@ -42,5 +44,10 @@ function toStep(step: unknown): Step[] {
   if (typeof run !== 'string') return [];
   const name = field(step, 'name');
   const continueOnError = field(step, 'continue-on-error') ?? false;
-  return [{ name: typeof name === 'string' ? name : run, run, continueOnError: typeof continueOnError === 'boolean' ? continueOnError : undefined }];
+  return [{
+    name: typeof name === 'string' ? name : run,
+    run,
+    continueOnError: typeof continueOnError === 'boolean' ? continueOnError : undefined,
+    conditional: field(step, 'if') !== undefined,
+  }];
 }

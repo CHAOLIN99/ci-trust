@@ -19,7 +19,7 @@ No sign that this green result is an accident. It does not protect against someo
 - Every required job passed, and there is enough history to compare with.
 - The run uploaded this exact report while the test job ran. Upload it unzipped (`archive: false` in `actions/upload-artifact`): GitHub lists the SHA-256 of the uploaded file, and a zip has another one.
 - Every test suite in the report has a time at which the test job ran, so an old report from a cache does not count.
-- The workflow file runs pytest, Vitest, Jest or a package manager's test script directly, in a way that lets a failure stop the job. After `./ci.sh` or `npm test | tee log` the answer is `unknown`.
+- A step without an `if:` runs pytest, Vitest, Jest or a package manager's test script directly, as the last thing the step does. After `./ci.sh`, `npm test | tee log` or another command on the next line, the answer is `unknown`. It does not check that this command wrote the report; [PLAN.md](PLAN.md#3-rules) lists the known gaps.
 
 ## What it catches
 
