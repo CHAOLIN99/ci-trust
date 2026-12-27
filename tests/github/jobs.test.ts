@@ -12,7 +12,7 @@ test('returns the name, the conclusion and, once finished, the time of each job'
   expect(readJobs(response)).toEqual({
     status: 'read',
     jobs: [
-      { name: 'test', conclusion: 'skipped', seconds: 62 },
+      { name: 'test', conclusion: 'skipped', seconds: 62, start: Date.UTC(2026, 11, 10, 10, 0, 12), end: Date.UTC(2026, 11, 10, 10, 1, 14) },
       { name: 'build', conclusion: null },
     ],
   });

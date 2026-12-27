@@ -4,7 +4,9 @@ export interface Job {
   name: string;
   /** Null while the job is queued or running. */
   conclusion: string | null;
-  /** Absent when GitHub gave no start or end time. */
+  /** In milliseconds, like `end`. All three are absent when GitHub gave no start or end time. */
+  start?: number;
+  end?: number;
   seconds?: number | undefined;
 }
 
@@ -20,7 +22,7 @@ export function readJobs(response: unknown): RunJobs {
   if (total !== jobs.length) {
     return { status: 'unreadable', reason: `the response has ${String(jobs.length)} of ${String(total)} jobs` };
   }
-  return { status: 'read', jobs: jobs.map((job) => ({ name: job.name, conclusion: job.conclusion, seconds: seconds(job) })) };
+  return { status: 'read', jobs: jobs.map((job) => ({ name: job.name, conclusion: job.conclusion, ...times(job) })) };
 }
 
 export function jobsNamed(run: RunJobs, name: string): Job[] {
@@ -33,11 +35,12 @@ export function onlyJob(run: RunJobs, name: string): Job | undefined {
   return others.length === 0 ? job : undefined;
 }
 
-function seconds(job: unknown): number | undefined {
-  const [start, end] = ['started_at', 'completed_at'].map((name) => Date.parse(String(field(job, name))));
+function times(job: unknown): Pick<Job, 'start' | 'end' | 'seconds'> {
+  const start = Date.parse(String(field(job, 'started_at')));
+  const end = Date.parse(String(field(job, 'completed_at')));
   // GitHub sometimes ends a skipped job a second before its start.
-  const time = Math.max(0, (Number(end) - Number(start)) / 1000);
-  return Number.isNaN(time) ? undefined : time;
+  const seconds = Math.max(0, (end - start) / 1000);
+  return Number.isNaN(seconds) ? {} : { start, end, seconds };
 }
 
 function isJob(job: unknown): job is Job {

@@ -2,6 +2,7 @@ import { field } from '../field.ts';
 import { readSteps, type JobSteps } from '../workflow/steps.ts';
 import { onlyJob, readJobs, type RunJobs } from './jobs.ts';
 import { savedCount } from './saved-count.ts';
+import { readUploads, type Uploads } from './uploads.ts';
 
 /** Returns the body GitHub's API sends for a path, and throws unless the request succeeded. */
 export type Get = (path: string) => Promise<string>;
@@ -13,17 +14,19 @@ export interface LoadedRun {
   run: RunJobs;
   steps: JobSteps;
   earlier: Earlier;
+  uploads: Uploads;
 }
 
 export async function loadRun(get: Get, repo: string, runId: string, testJob: string): Promise<LoadedRun> {
   const details = get(`/repos/${repo}/actions/runs/${runId}`).then((body): unknown => JSON.parse(body));
   // Loaded apart, so that a missing workflow file does not hide a skipped job.
-  const [run, steps, earlier] = await Promise.all([
+  const [run, steps, earlier, uploads] = await Promise.all([
     details.then((run) => allJobs(get, repo, run)).catch(unreadable),
     details.then((run) => get(workflowPath(repo, run))).then((workflow) => readSteps(workflow, testJob)).catch(unreadable),
     details.then((run) => earlierRuns(get, repo, run, testJob)).catch(unreadable),
+    details.then((run) => allArtifacts(get, repo, run)).then(readUploads).catch(unreadable),
   ]);
-  return { run, steps, earlier };
+  return { run, steps, earlier, uploads };
 }
 
 async function earlierRuns(get: Get, repo: string, run: unknown, testJob: string): Promise<Earlier> {
@@ -39,7 +42,7 @@ async function earlierRuns(get: Get, repo: string, run: unknown, testJob: string
     const [jobs, artifacts] = await Promise.all([
       allJobs(get, repo, earlier),
       // R4 needs only the jobs, so a failure here costs this run's count and not its time.
-      listAll(get, `${runPath(repo, earlier)}/artifacts`, 'artifacts').catch(() => undefined),
+      allArtifacts(get, repo, earlier).catch(() => undefined),
     ]);
     const job = onlyJob(jobs, testJob);
     return job?.conclusion === 'success' ? { seconds: job.seconds, count: savedCount(artifacts, testJob) } : undefined;
@@ -73,6 +76,10 @@ function runPath(repo: string, run: unknown): string {
 
 async function allJobs(get: Get, repo: string, run: unknown): Promise<RunJobs> {
   return readJobs(await listAll(get, `${runPath(repo, run)}/attempts/${String(field(run, 'run_attempt'))}/jobs`, 'jobs'));
+}
+
+function allArtifacts(get: Get, repo: string, run: unknown): Promise<unknown> {
+  return listAll(get, `${runPath(repo, run)}/artifacts`, 'artifacts');
 }
 
 /** Joins all pages of a list into one response. */

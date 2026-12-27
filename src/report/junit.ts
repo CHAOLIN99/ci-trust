@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { XMLParser } from 'fast-xml-parser';
 import { SyntaxValidator } from 'fast-xml-validator';
@@ -6,14 +7,16 @@ import { field } from '../field.ts';
 export type Report =
   | { status: 'missing' }
   | { status: 'unreadable'; reason: string }
-  | { status: 'read'; total: number; executed: number; failed: number };
+  | { status: 'read'; total: number; executed: number; failed: number; /** Of the whole file. */ sha256?: string };
 
 // Expanding entities can hit the parser's size limit on a long failure message, and no text is read here.
 const parser = new XMLParser({ processEntities: false, ignoreAttributes: false });
 
 export function readReport(path: string): Report {
   try {
-    return parseJUnit(readFileSync(path, 'utf8'));
+    const file = readFileSync(path);
+    const report = parseJUnit(file.toString('utf8'));
+    return report.status === 'read' ? { ...report, sha256: createHash('sha256').update(file).digest('hex') } : report;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { status: 'missing' };
     return { status: 'unreadable', reason: String(error) };

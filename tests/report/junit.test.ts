@@ -11,7 +11,7 @@ test.each([
   ['r3-fewer-tests', 8, 8, 0],
   ['r5-nothing-ran', 20, 0, 0],
 ])('%s: %i tests, %i executed, %i failed', (name, total, executed, failed) => {
-  expect(readReport(fixture(name))).toEqual({ status: 'read', total, executed, failed });
+  expect(readReport(fixture(name))).toEqual({ status: 'read', total, executed, failed, sha256: expect.any(String) as string });
 });
 
 test('a report that does not exist is missing', () => {
