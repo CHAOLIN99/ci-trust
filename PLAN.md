@@ -65,7 +65,7 @@ R3 and R4 need at least 5 earlier runs; below that they answer "not enough histo
 | Shape | `src/rules/` (pure functions), `src/github/` (API), `src/report/` (JUnit), `src/workflow/` (workflow file), `src/cli.ts`, `src/action.ts` | Rules can be tested without a network |
 | History | Job times from the API; test counts from the name of a small artifact each run uploads | No server and no database; GitHub lists artifact names, so nothing is downloaded or unzipped |
 | Permissions | `contents: read`, `actions: read` | Nothing it does needs write access |
-| Network | GET requests to `api.github.com` only: the run, its jobs, its workflow file at the head commit, the repository's default branch, and the list, jobs and artifact names of up to 10 earlier runs | For a pull request GitHub ran the merged version of that file, which can differ |
+| Network | GET requests to `api.github.com` only: the run, its jobs, its workflow file at the head commit, its uploads, the repository's default branch, and the list, jobs and artifact names of up to 10 earlier runs | For a pull request GitHub ran the merged version of that file, which can differ |
 | XML | `fast-xml-parser` and `fast-xml-validator`, for test reports | Node has no XML parser and a handwritten one could miscount; the parser alone accepts a file cut off halfway |
 | YAML | `yaml` | Node has no YAML parser; this one has no dependencies of its own |
 | Tests | Vitest, with saved API responses and reports | Repeatable, no rate limits |
@@ -84,13 +84,14 @@ One checkbox is one PR of at most 400 changed lines. A deep clean follows every 
 - [x] JUnit reader for Vitest, Jest and pytest output, then R5 and R6.
 - [x] R2, from the workflow file and the report.
 - [x] R1, from saved API responses.
-- [x] CLI: `ci-trust check --repo <owner/name> --run <id> --report <file> --test-job <name>`, with `--require <job>` (repeatable) and `--json`. `--test-job` names the job that wrote the report and is always required. The verdict is at best `unknown` unless the report, the workflow file and the whole job list were read, and for every required name the list has at least one job and all jobs with that name concluded `success` or `skipped`. Nothing is `trusted` yet, because nothing shows that the report came from this run. A required `test (3.12)` or `call / test` may be absent when the whole matrix or called workflow was skipped (not verified; check in M3).
+- [x] CLI: `ci-trust check --repo <owner/name> --run <id> --report <file> --test-job <name>`, with `--require <job>` (repeatable) and `--json`. `--test-job` names the job that wrote the report and is always required. The verdict is at best `unknown` unless the report, the workflow file and the whole job list were read, and for every required name the list has at least one job and all jobs with that name concluded `success` or `skipped`. Nothing is `trusted` yet (see M2). A required `test (3.12)` or `call / test` may be absent when the whole matrix or called workflow was skipped (not verified; check in M3).
 
 **M2: rules that need history**
 - [x] R4, from job times.
 - [x] Trial: this repo's CI uploads its report unzipped, and its count. GitHub lists the count in the name and the SHA-256 of the report itself. A full rerun can use the same names, and the list then has only the files of the newest attempt. Not tried: rerunning only the failed jobs.
 - [x] R3, and R4 on the default branch too. A run in which a rule fired must save no count; that is the Action's job (M3).
-- [ ] Tie the report to the run: its SHA-256 is that of an artifact uploaded while the test job ran. That shows this run uploaded the report, not that the tests ran in it. Whether anything may then be `trusted` is decided here.
+- [x] Tie the report to the run: its SHA-256 is that of an artifact uploaded while the test job ran. That shows this run uploaded the report, not that the tests ran in it: a report from a cache matches too, and GitHub does not say which job made an upload. Only a file uploaded unzipped (`archive: false`) can match.
+- [ ] Decide whether anything may be `trusted`, and on what evidence. First find out whether GitHub computes an artifact's SHA-256 or stores what the uploader sent. Until then the best verdict is `unknown`.
 
 **M3: GitHub Action**
 - [ ] `action.yml` with a job summary, which saves the test count unless a rule fired; `dist/` is built and CI checks that it matches the source. Decide whether `unknown` turns the Action red: if it does, a new project never collects the 5 successful runs R3 and R4 need.

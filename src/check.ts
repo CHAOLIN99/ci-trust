@@ -1,5 +1,6 @@
-import { jobsNamed, onlyJob, type RunJobs } from './github/jobs.ts';
+import { jobsNamed, onlyJob, type Job, type RunJobs } from './github/jobs.ts';
 import type { Earlier, LoadedRun } from './github/run.ts';
+import type { Uploads } from './github/uploads.ts';
 import type { Report } from './report/junit.ts';
 import { fewerTests } from './rules/fewer-tests.ts';
 import type { Finding } from './rules/finding.ts';
@@ -22,7 +23,7 @@ export interface Result {
   unproven: string[];
 }
 
-export function check(testJob: string, otherJobs: string[], { run, steps, earlier, report }: Evidence): Result {
+export function check(testJob: string, otherJobs: string[], { run, steps, earlier, uploads, report }: Evidence): Result {
   const required = [...new Set([testJob, ...otherJobs])];
   const testJobs = jobsNamed(run, testJob);
   const passed = testJobs.length > 0 && testJobs.every((job) => job.conclusion === 'success');
@@ -42,15 +43,20 @@ export function check(testJob: string, otherJobs: string[], { run, steps, earlie
     ...(steps.status === 'read' ? [] : [`workflow file: ${steps.reason}`]),
     ...(timed?.seconds === undefined ? ['job time: the run does not have exactly one finished test job'] : []),
     ...unprovenHistory(earlier),
-    `report: ${unprovenReport(report)}`,
+    `report: ${unprovenReport(report, timed, uploads)}`,
   ];
   return { verdict: findings.length > 0 ? 'suspicious' : 'unknown', findings, unproven };
 }
 
-function unprovenReport(report: Report): string {
-  // Nothing is `trusted` before the report is tied to the run (PLAN.md, M2).
-  if (report.status === 'read') return 'nothing shows that it came from this run';
-  return report.status === 'missing' ? 'missing' : report.reason;
+/** Never empty: an uploaded report may still be an old one, for example from a cache. */
+function unprovenReport(report: Report, testJob: Job | undefined, uploads: Uploads): string {
+  if (report.status !== 'read') return report.status === 'missing' ? 'missing' : report.reason;
+  if (uploads.status !== 'read') return `the uploads of this run cannot be read (${uploads.reason})`;
+  const { start = NaN, end = NaN } = testJob ?? {};
+  const uploaded = uploads.files.some(({ digest, time }) => digest === `sha256:${String(report.sha256)}` && time >= start && time <= end);
+  return uploaded
+    ? 'uploaded while the test job ran, but nothing shows that its tests ran then'
+    : 'nothing shows that this exact file was uploaded while the test job ran';
 }
 
 function unprovenHistory(earlier: Earlier): string[] {

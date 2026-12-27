@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { main } from '../src/cli.ts';
 import type { Get } from '../src/github/run.ts';
@@ -8,7 +9,8 @@ const JOBS = `${RUN}/attempts/2/jobs?per_page=100&page=`;
 const WORKFLOW = '/repos/me/app/contents/.github/workflows/ci.yml?ref=abc';
 const EARLIER = '/repos/me/app/actions/workflows/7/runs?branch=release%2F1&status=success&per_page=100&created=%3C2026-12-10T10%3A00%3A00Z';
 const run = { id: 200, run_attempt: 2, path: '.github/workflows/ci.yml', head_sha: 'abc', workflow_id: 7, created_at: '2026-12-10T10:00:00Z' };
-const NOT_TIED = 'not proven: report: nothing shows that it came from this run';
+const UPLOADED = 'not proven: report: uploaded while the test job ran, but nothing shows that its tests ran then';
+const NOT_UPLOADED = 'not proven: report: nothing shows that this exact file was uploaded while the test job ran';
 const NO_TIME = 'not proven: job time: the run does not have exactly one finished test job';
 const FOUR_TIMES = 'job time: not enough history, 4 of 5 earlier runs';
 const FOUR_COUNTS = 'number of tests: not enough history, 4 of 5 earlier runs';
@@ -37,6 +39,12 @@ const artifacts = (id: number, total: number, names: string[], number = 1) => ({
 const earlierWith = (change: Partial<Run>) => earlier(history.with(0, { ...history[0], ...change }));
 const earlierJob = (job: Record<string, unknown>) => earlierWith({ jobs: [{ run_id: 9, ...job }] });
 
+const upload = (fixture: string, created_at: string, number = 1, total = 1) => {
+  const report = `${folder(fixture)}/junit.xml`;
+  const digest = existsSync(report) && `sha256:${createHash('sha256').update(readFileSync(report)).digest('hex')}`;
+  return { [ARTIFACTS(200, number)]: JSON.stringify({ total_count: total, artifacts: [{ name: 'report', digest, created_at }] }) };
+};
+
 function github(fixture: string, changes: Record<string, string> = {}): Get {
   const bodies: Record<string, string> = {
     '/repos/me/app': '{"default_branch":"release/1"}',
@@ -44,6 +52,7 @@ function github(fixture: string, changes: Record<string, string> = {}): Get {
     [`${JOBS}1`]: file(fixture, 'jobs.json'),
     [WORKFLOW]: file(fixture, 'workflow.yml'),
     ...earlier(history),
+    ...upload(fixture, '2026-12-10T10:00:10Z'),
     ...changes,
   };
   return (path) => {
@@ -63,8 +72,8 @@ const page = (number: number, total: number, ...list: Job[]) => ({
 });
 const jobs = (...list: Job[]) => page(1, list.length, ...list);
 
-test.each(['healthy-pytest', 'healthy-vitest', 'healthy-jest'])('%s: only the origin of the report is not proven', async (fixture) => {
-  expect(await main(args(fixture), github(fixture))).toEqual({ output: `unknown\n${NOT_TIED}`, code: 2 });
+test.each(['healthy-pytest', 'healthy-vitest', 'healthy-jest'])('%s: only that the tests ran in this run is not proven', async (fixture) => {
+  expect(await main(args(fixture), github(fixture))).toEqual({ output: `unknown\n${UPLOADED}`, code: 2 });
 });
 
 test.each([
@@ -113,7 +122,8 @@ test.each([
   ['the job list is an error', { [`${JOBS}1`]: '{"message":"no"}' }, `job list: not a list of jobs\n${NO_TIME}`],
   ['a page is missing', { ...page(1, 2, ['test', 'success']), ...page(2, 2) }, `job list: the response has 1 of 2 jobs\n${NO_TIME}`],
 ])('unknown when %s', async (_, changes, reason) => {
-  const output = `unknown\nnot proven: ${reason}\n${NOT_TIED}`;
+  // Without the time of the test job, no upload can be matched to it.
+  const output = `unknown\nnot proven: ${reason}\n${`not proven: ${reason}`.includes(NO_TIME) ? NOT_UPLOADED : UPLOADED}`;
   expect(await main(args('healthy-jest'), github('healthy-jest', changes))).toEqual({ output, code: 2 });
 });
 
@@ -137,7 +147,7 @@ test('a skipped job is found although the workflow file is gone', async () => {
 });
 
 test('unknown when GitHub cannot be reached', async () => {
-  const output = `unknown\nnot proven: job list: Error: offline\nnot proven: workflow file: Error: offline\n${NO_TIME}\nnot proven: earlier runs: Error: offline\n${NOT_TIED}`;
+  const output = `unknown\nnot proven: job list: Error: offline\nnot proven: workflow file: Error: offline\n${NO_TIME}\nnot proven: earlier runs: Error: offline\nnot proven: report: the uploads of this run cannot be read (Error: offline)`;
   expect(await main(args('healthy-jest'), () => Promise.reject(new Error('offline')))).toEqual({ output, code: 2 });
 });
 
@@ -151,7 +161,7 @@ test('unknown when the report cannot be read and the job did not pass', async ()
 test('--require adds jobs, and a repeated name counts once', async () => {
   const more = ['--require', 'lint', '--require', 'lint', '--require', 'test'];
   expect((await main(args('healthy-jest', ...more), github('healthy-jest'))).output).toBe(
-    `unknown\nnot proven: required job "lint" is not in the run\n${NOT_TIED}`,
+    `unknown\nnot proven: required job "lint" is not in the run\n${UPLOADED}`,
   );
 });
 
@@ -165,6 +175,21 @@ test('a skipped job on the second page is found', async () => {
   expect((await main(args('healthy-jest', '--require', 'lint'), github('healthy-jest', pages))).code).toBe(1);
 });
 
+test.each([
+  ['in the first second of the test job', upload('healthy-jest', '2026-12-10T10:00:05Z'), UPLOADED],
+  ['in its last second', upload('healthy-jest', '2026-12-10T10:01:10Z'), UPLOADED],
+  ['on the second page', { ...artifacts(200, 2, ['log']), ...upload('healthy-jest', '2026-12-10T10:00:10Z', 2, 2) }, UPLOADED],
+  ['before the test job', upload('healthy-jest', '2026-12-10T10:00:04Z'), NOT_UPLOADED],
+  ['after the test job', upload('healthy-jest', '2026-12-10T10:01:11Z'), NOT_UPLOADED],
+  ['at an unknown time', upload('healthy-jest', ''), NOT_UPLOADED],
+  ['with other contents', upload('healthy-vitest', '2026-12-10T10:00:10Z'), NOT_UPLOADED],
+  ['never', artifacts(200, 0, []), NOT_UPLOADED],
+  ['in an incomplete list', { ...upload('healthy-jest', '2026-12-10T10:00:10Z', 1, 2), ...artifacts(200, 2, [], 2) }, 'not proven: report: the uploads of this run cannot be read (the response has 1 of 2 artifacts)'],
+  ['in a list that is an error', { [ARTIFACTS(200)]: '{}' }, 'not proven: report: the uploads of this run cannot be read (not a list of artifacts)'],
+])('a report uploaded %s', async (_, changes, line) => {
+  expect(await main(args('healthy-jest'), github('healthy-jest', changes))).toEqual({ output: `unknown\n${line}`, code: 2 });
+});
+
 test('forks do not push the 10 newest own runs out of the history', async () => {
   const runs = Array.from({ length: 22 }, (_, index): Run => ({
     jobs: [{ ...history[0].jobs[0], run_id: index + 1 }], executed: index < 20 ? 19 : 1000, from: index % 2,
@@ -174,14 +199,14 @@ test('forks do not push the 10 newest own runs out of the history', async () => 
 
 test('a count on the second page of artifacts is found', async () => {
   const pages = { ...artifacts(100, 2, ['junit.xml']), ...artifacts(100, 2, ['ci-trust-9f86d081-19'], 2) };
-  expect((await main(args('healthy-jest'), github('healthy-jest', pages))).output).toBe(`unknown\n${NOT_TIED}`);
+  expect((await main(args('healthy-jest'), github('healthy-jest', pages))).output).toBe(`unknown\n${UPLOADED}`);
 });
 
 test('text from strangers cannot pass a runner command', async () => {
   const get = github('healthy-jest', jobs(['test', 'x\r\n::error::owned\u2028\u202e##[error]']));
   const { output } = await main(args('healthy-jest'), get);
   expect((await main(args('healthy-jest', '--json'), get)).output).toContain('"required job \\"test\\" concluded x ::error::owned # #[error]"');
-  expect(output).toBe('unknown\nnot proven: required job "test" concluded x ::error::owned # #[error]\n' + NOT_TIED);
+  expect(output).toBe('unknown\nnot proven: required job "test" concluded x ::error::owned # #[error]\n' + UPLOADED);
 });
 
 test.each([
