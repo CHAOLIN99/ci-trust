@@ -1,6 +1,6 @@
 # Plan: ci-trust
 
-Written 2026-12-25. Status: M2 in progress. A changed decision updates this file in the same PR.
+Written 2026-12-25. Status: M3 done, M4 next. A changed decision updates this file in the same PR.
 
 ## 1. Goal
 
@@ -96,7 +96,7 @@ One checkbox is one PR of at most 400 changed lines. A deep clean follows every 
 - [x] JUnit reader for Vitest, Jest and pytest output, then R5 and R6.
 - [x] R2, from the workflow file and the report.
 - [x] R1, from saved API responses.
-- [x] CLI: `ci-trust check --repo <owner/name> --run <id> --report <file> --test-job <name>`, with `--require <job>` (repeatable) and `--json`. `--test-job` names the job that wrote the report and is always required. The verdict is at best `unknown` unless the report, the workflow file and the whole job list were read, and for every required name the list has at least one job and all jobs with that name concluded `success` or `skipped`. A required `test (3.12)` or `call / test` may be absent when the whole matrix or called workflow was skipped (not verified; check in M3).
+- [x] CLI: `ci-trust check --repo <owner/name> --run <id> --report <file> --test-job <name>`, with `--require <job>` (repeatable) and `--json`. `--test-job` names the job that wrote the report and is always required. The verdict is at best `unknown` unless the report, the workflow file and the whole job list were read, and for every required name the list has at least one job and all jobs with that name concluded `success` or `skipped`. A required `test (3.12)` or `call / test` may be absent when the whole matrix or called workflow was skipped (not verified; check in M4).
 
 **M2: rules that need history**
 - [x] R4, from job times.
@@ -107,11 +107,12 @@ One checkbox is one PR of at most 400 changed lines. A deep clean follows every 
 
 **M3: GitHub Action**
 - [x] `action.yml` with a job summary, which saves the test count unless a rule fired; `dist/` is built and CI checks that it matches the source. `unknown` is a warning.
-- [ ] Install it on one of the author's own repos and make a test job skip on purpose. Done when the Action turns red.
+- [x] Install it on one of the author's own repos and make a test job skip on purpose. Done when the Action turns red. In [this run](https://github.com/CHAOLIN99/cross-cultural-norm-violation-probe/actions/runs/52366275182) of [PR 8](https://github.com/CHAOLIN99/cross-cultural-norm-violation-probe/pull/8) GitHub accepted the skipped `test` job as a passed required check, while `ci-trust` failed on R1 and R4 and saved no count.
 
 **M4: measure**
-- [ ] R1, R2 and R4 on past runs of 20 public repos, read-only, with the required jobs picked by hand. Label every alert by hand and publish the false-alarm rate, whatever it is. Set the R4 threshold from half the repos and report the result on the other half.
+- [ ] R1, R2 and R4 on past runs of 20 public repos, read-only, with the required jobs picked by hand. Label every alert by hand and publish the false-alarm rate, whatever it is. Set the R4 threshold from half the repos and report the result on the other half. Include a skipped matrix and a skipped called workflow, to see which job names GitHub lists.
 - [ ] R3, R5 and R6 need test reports, which most repos do not keep. Measure them on the author's own repos and on public repos that upload JUnit files, and publish how few that was.
+- [ ] Give the owner a way to accept a lower test count. After a deliberate cut of more than 30%, R3 fails every run; failed runs never join the history, so the median cannot follow and the default branch stays red until the old counts expire. R4 has the same problem after a deliberate speed-up to under 25% of the median, and job times do not expire with the counts. This changes a rule, so choose between options with the owner first.
 - [ ] Release v0.1.0 with that result in the README.
 
 **M5: false red (separate decision after v0.1.0)**
