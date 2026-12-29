@@ -6,7 +6,7 @@ Agent instructions (`CLAUDE.md` is a symlink to this file). Budget: 80 lines, ch
 
 ## What is here
 
-Verdicts and their exit codes in `src/verdict.ts`. Sample runs for every rule in `tests/fixtures/` (see its README). The JUnit reader is `src/report/`, the workflow reader `src/workflow/`, everything read from GitHub `src/github/`; the rules are in `src/rules/`. The command starts in `src/main.ts`; `src/check.ts` turns the evidence into a verdict. The Action is `action.yml` and `src/action.ts`; GitHub runs its bundle in `dist/`, so run `pnpm build` after changing `src/` and commit the result.
+Verdicts and their exit codes in `src/verdict.ts`. Sample runs for every rule in `tests/fixtures/` (see its README). The JUnit reader is `src/report/`, the workflow reader `src/workflow/`, everything read from GitHub `src/github/`; the rules are in `src/rules/`. The command starts in `src/main.ts`; `src/check.ts` turns the evidence into a verdict. The Action is `action.yml` and `src/action.ts`; GitHub runs its bundle in `dist/`, so run `pnpm build` after changing `src/` and commit the result. `measure/` holds the M4 script and its 20 repos; it is not part of the tool.
 
 ## Commands
 
