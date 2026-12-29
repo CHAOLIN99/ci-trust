@@ -44,6 +44,19 @@ jobs:
 
 `suspicious` fails the job. `unknown` is a warning: it needs 5 successful runs on the default branch to compare with, and failing those would mean never getting them. The reasons are on the run's summary page. `require` lists other jobs that must have passed for `trusted`, one per line; put them in `needs:` too. Look at the first summary: "is not in the run" means that a job name is wrong, and then a skipped job goes unnoticed. If it could read the report and found nothing suspicious, the Action also uploads a small file that holds the number of tests.
 
+### After removing tests on purpose
+
+A run with over 30% fewer tests than usual, or one that takes under a quarter of the usual time, is `suspicious`. If you meant it, set `baseline` in the same PR, to any text (in quotes if it looks like a number):
+
+```yaml
+        with:
+          test-job: test
+          report: junit.xml
+          baseline: removed-old-tests
+```
+
+Runs are compared only with runs that have the same text, so this starts a new history: `unknown` until 5 runs on the default branch have passed. Keep the text until the next such change: without it, the runs from before count again. Review a change of `baseline` with care, because tests lost by accident in the same PR go unnoticed.
+
 ## On the command line
 
 From a clone, with Node 24 and `pnpm install`:
@@ -52,7 +65,7 @@ From a clone, with Node 24 and `pnpm install`:
 node src/main.ts check --repo owner/name --run 123456 --report junit.xml --test-job test
 ```
 
-It prints `trusted` (exit code 0), `suspicious` (1) or `unknown` (2), with the reasons. Set `GH_TOKEN` for private repos, and for more than two checks an hour: each one makes about 26 requests, and GitHub allows 60 an hour without a token.
+Add `--baseline <label>` if the workflow sets one. It prints `trusted` (exit code 0), `suspicious` (1) or `unknown` (2), with the reasons. Set `GH_TOKEN` for private repos, and for more than two checks an hour: each one makes about 26 requests, and GitHub allows 60 an hour without a token.
 
 ## What `trusted` means
 

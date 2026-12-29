@@ -36,6 +36,12 @@ test('each line of "require" is one job', async () => {
   expect(log.match(/(?<=^not proven: required job ).+(?= is not)/gm)).toEqual(['"test"', '"lint, all"', '"build"']);
 });
 
+test('the baseline is part of the name of the saved count', async () => {
+  const name = async (BASELINE: string) => (await action({ ...inputs('healthy-jest'), BASELINE }, offline)).saved?.name;
+  expect(await name('')).toBe('ci-trust-9f86d081-19');
+  expect(await name('v2')).toBe('ci-trust-6ad505f2-19');
+});
+
 test.each(['REPORT', 'TEST_JOB'])('fails when the input %s is empty', async (name) => {
   const get = vi.fn(offline);
   const { log, summary, code } = await action({ ...inputs('healthy-jest'), [name]: '' }, get);

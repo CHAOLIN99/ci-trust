@@ -6912,24 +6912,25 @@ function readUploads(response) {
 		}))
 	};
 }
-/** The name of the upload that saves how many tests the job executed. */
-function countName(testJob, count) {
-	return `ci-trust-${createHash("sha256").update(testJob).digest("hex").slice(0, 8)}-${String(count)}`;
+/** The name of the upload that saves how many tests the job executed. Another baseline gives another name, and so a new history. */
+function countName(testJob, baseline, count) {
+	const key = baseline === "" ? testJob : `${testJob}\0${baseline}`;
+	return `ci-trust-${createHash("sha256").update(key).digest("hex").slice(0, 8)}-${String(count)}`;
 }
 /** The number of executed tests that a run saved in an upload's name, so that nothing has to be downloaded. */
-function savedCount(uploads, testJob) {
+function savedCount(uploads, testJob, baseline) {
 	if (uploads.status !== "read") return void 0;
-	const pattern = new RegExp(`^${countName(testJob, "([1-9]\\d*)")}$`);
+	const pattern = new RegExp(`^${countName(testJob, baseline, "([1-9]\\d*)")}$`);
 	const counts = uploads.files.flatMap(({ name }) => pattern.exec(name)?.[1] ?? []);
 	return counts.length === 1 ? Number(counts[0]) : void 0;
 }
 // src/github/run.ts
-async function loadRun(get, repo, runId, testJob) {
+async function loadRun(get, repo, runId, testJob, baseline) {
 	const details = get(`/repos/${repo}/actions/runs/${runId}`).then((body) => JSON.parse(body));
 	const [run, steps, earlier, uploads] = await Promise.all([
 		details.then((run) => allJobs(get, repo, run)).catch(unreadable),
 		details.then((run) => get(workflowPath(repo, run))).then((workflow) => readSteps(workflow, testJob)).catch(unreadable),
-		details.then((run) => earlierRuns(get, repo, run, testJob)).catch(unreadable),
+		details.then((run) => earlierRuns(get, repo, run, testJob, baseline)).catch(unreadable),
 		details.then((run) => allUploads(get, repo, run)).catch(unreadable)
 	]);
 	return {
@@ -6939,7 +6940,7 @@ async function loadRun(get, repo, runId, testJob) {
 		uploads
 	};
 }
-async function earlierRuns(get, repo, run, testJob) {
+async function earlierRuns(get, repo, run, testJob, baseline) {
 	const branch = field(JSON.parse(await get(`/repos/${repo}`)), "default_branch");
 	if (typeof branch !== "string") return {
 		status: "unreadable",
@@ -6955,10 +6956,12 @@ async function earlierRuns(get, repo, run, testJob) {
 	const passed = await Promise.all(runs.filter(isOwn).slice(0, 10).map(async (earlier) => {
 		const [jobs, uploads] = await Promise.all([allJobs(get, repo, earlier), allUploads(get, repo, earlier).catch(unreadable)]);
 		const job = onlyJob(jobs, testJob);
-		return job?.conclusion === "success" ? {
+		if (job?.conclusion !== "success") return void 0;
+		const count = savedCount(uploads, testJob, baseline);
+		return baseline !== "" && count === void 0 ? void 0 : {
 			seconds: job.seconds,
-			count: savedCount(uploads, testJob)
-		} : void 0;
+			count
+		};
 	}));
 	return {
 		status: "read",
@@ -12214,8 +12217,8 @@ function children(node, name) {
 	return Array.isArray(value) ? value : [value];
 }
 // src/cli.ts
-async function judge({ repo, run, report: path, testJob, require }, get) {
-	const evidence = await loadRun(get, repo, run, testJob);
+async function judge({ repo, run, report: path, testJob, require, baseline }, get) {
+	const evidence = await loadRun(get, repo, run, testJob, baseline);
 	const report = readReport(path);
 	return {
 		result: check(testJob, require, {
@@ -12242,14 +12245,15 @@ const NOTES = {
 	unknown: "Something is missing or not proven, so do not read this as trusted."
 };
 async function action(env, get) {
-	const { GITHUB_REPOSITORY: repo = "", GITHUB_RUN_ID: run = "", REPORT: report, TEST_JOB: testJob, REQUIRE = "" } = env;
+	const { GITHUB_REPOSITORY: repo = "", GITHUB_RUN_ID: run = "", REPORT: report, TEST_JOB: testJob, REQUIRE = "", BASELINE: baseline = "" } = env;
 	if (!report || !testJob) return failure("the inputs \"report\" and \"test-job\" are required");
 	const { result, executed } = await judge({
 		repo,
 		run,
 		report,
 		testJob,
-		require: REQUIRE.split("\n").map((name) => name.trim()).filter((name) => name !== "")
+		require: REQUIRE.split("\n").map((name) => name.trim()).filter((name) => name !== ""),
+		baseline
 	}, get);
 	const text = toText(result);
 	const { verdict } = result;
@@ -12261,7 +12265,7 @@ async function action(env, get) {
 		}[verdict], text)}`,
 		summary: `### ci-trust: ${verdict}\n\n${NOTES[verdict]}\n\n\`\`\`\n${text}\n\`\`\`\n`,
 		...verdict !== "suspicious" && executed ? { saved: {
-			name: countName(testJob, executed),
+			name: countName(testJob, baseline, executed),
 			count: executed
 		} } : {},
 		code: verdict === "suspicious" ? 1 : 0

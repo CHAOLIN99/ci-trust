@@ -20,11 +20,11 @@ const NOTES = {
 };
 
 export async function action(env: NodeJS.ProcessEnv, get: Get): Promise<Outcome> {
-  const { GITHUB_REPOSITORY: repo = '', GITHUB_RUN_ID: run = '', REPORT: report, TEST_JOB: testJob, REQUIRE = '' } = env;
+  const { GITHUB_REPOSITORY: repo = '', GITHUB_RUN_ID: run = '', REPORT: report, TEST_JOB: testJob, REQUIRE = '', BASELINE: baseline = '' } = env;
   if (!report || !testJob) return failure('the inputs "report" and "test-job" are required');
 
   const require = REQUIRE.split('\n').map((name) => name.trim()).filter((name) => name !== '');
-  const { result, executed } = await judge({ repo, run, report, testJob, require }, get);
+  const { result, executed } = await judge({ repo, run, report, testJob, require, baseline }, get);
   const text = toText(result);
   const { verdict } = result;
   const level = { trusted: 'notice', suspicious: 'error', unknown: 'warning' }[verdict];
@@ -33,7 +33,7 @@ export async function action(env: NodeJS.ProcessEnv, get: Get): Promise<Outcome>
     // Every line starts with our own words, so none can end the code block.
     summary: `### ci-trust: ${verdict}\n\n${NOTES[verdict]}\n\n\`\`\`\n${text}\n\`\`\`\n`,
     // A count from a run in which a rule fired would make the next bad run look normal.
-    ...(verdict !== 'suspicious' && executed ? { saved: { name: countName(testJob, executed), count: executed } } : {}),
+    ...(verdict !== 'suspicious' && executed ? { saved: { name: countName(testJob, baseline, executed), count: executed } } : {}),
     code: verdict === 'suspicious' ? 1 : 0,
   };
 }

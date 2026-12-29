@@ -16,19 +16,19 @@ export interface LoadedRun {
   uploads: Uploads;
 }
 
-export async function loadRun(get: Get, repo: string, runId: string, testJob: string): Promise<LoadedRun> {
+export async function loadRun(get: Get, repo: string, runId: string, testJob: string, baseline: string): Promise<LoadedRun> {
   const details = get(`/repos/${repo}/actions/runs/${runId}`).then((body): unknown => JSON.parse(body));
   // Loaded apart, so that a missing workflow file does not hide a skipped job.
   const [run, steps, earlier, uploads] = await Promise.all([
     details.then((run) => allJobs(get, repo, run)).catch(unreadable),
     details.then((run) => get(workflowPath(repo, run))).then((workflow) => readSteps(workflow, testJob)).catch(unreadable),
-    details.then((run) => earlierRuns(get, repo, run, testJob)).catch(unreadable),
+    details.then((run) => earlierRuns(get, repo, run, testJob, baseline)).catch(unreadable),
     details.then((run) => allUploads(get, repo, run)).catch(unreadable),
   ]);
   return { run, steps, earlier, uploads };
 }
 
-async function earlierRuns(get: Get, repo: string, run: unknown, testJob: string): Promise<Earlier> {
+async function earlierRuns(get: Get, repo: string, run: unknown, testJob: string, baseline: string): Promise<Earlier> {
   const branch = field(JSON.parse(await get(`/repos/${repo}`)), 'default_branch');
   if (typeof branch !== 'string') return { status: 'unreadable', reason: 'no default branch' };
   const before = `<${String(field(run, 'created_at'))}`;
@@ -44,7 +44,10 @@ async function earlierRuns(get: Get, repo: string, run: unknown, testJob: string
       allUploads(get, repo, earlier).catch(unreadable),
     ]);
     const job = onlyJob(jobs, testJob);
-    return job?.conclusion === 'success' ? { seconds: job.seconds, count: savedCount(uploads, testJob) } : undefined;
+    if (job?.conclusion !== 'success') return undefined;
+    const count = savedCount(uploads, testJob, baseline);
+    // Only the name of its count shows which baseline a run had, so without one its time may be from before the change.
+    return baseline !== '' && count === undefined ? undefined : { seconds: job.seconds, count };
   }));
   return {
     status: 'read',
