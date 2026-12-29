@@ -223,6 +223,33 @@ test('forks do not push the 10 newest own runs out of the history', async () => 
   expect((await main(args('r3-fewer-tests'), github('r3-fewer-tests', earlier(runs)))).output).toContain('below 19, the median of 10 earlier runs');
 });
 
+const V2 = 'ci-trust-6ad505f2';
+const historyOf = (count: (run: Run) => string[]) => earlier(history.map((run) => ({ ...run, saved: count(run) })));
+const v2 = historyOf(({ executed }) => [`${V2}-${String(executed)}`]);
+const NO_RUNS = 'not proven: job time: not enough history, 0 of 5 earlier runs\nnot proven: number of tests: not enough history, 0 of 5 earlier runs';
+
+test.each(['r3-fewer-tests', 'r4-too-fast'])('%s: a new baseline ignores the runs before it, and an old one does not', async (fixture) => {
+  const verdict = async (changes = {}) => (await main(args(fixture, '--baseline', 'v2'), github(fixture, changes))).output;
+  expect(await verdict()).toMatch(new RegExp(`^unknown\n(.+\n)*${NO_RUNS}`));
+  expect(await verdict(v2)).toMatch(/^suspicious\nR[34]: /);
+});
+
+test('the Action compares only runs with its baseline', async () => {
+  const env = { GITHUB_REPOSITORY: 'me/app', GITHUB_RUN_ID: '200', TEST_JOB: 'test', REPORT: `${folder('r3-fewer-tests')}/junit.xml` };
+  const code = async (BASELINE: string) => (await action({ ...env, BASELINE }, github('r3-fewer-tests'))).code;
+  expect(await code('')).toBe(1);
+  expect(await code('v2')).toBe(0);
+});
+
+test('a run with the same baseline as 5 earlier ones is trusted', async () => {
+  expect(await main(args('healthy-jest', '--baseline', 'v2'), github('healthy-jest', v2))).toEqual(TRUSTED);
+});
+
+test('counts with a baseline are not compared with a run that has none', async () => {
+  const { output } = await main(args('healthy-jest'), github('healthy-jest', v2));
+  expect(output).toBe('unknown\nnot proven: number of tests: not enough history, 0 of 5 earlier runs');
+});
+
 test('a count on the second page of artifacts is found', async () => {
   const pages = { ...artifacts(100, 2, ['junit.xml']), ...artifacts(100, 2, ['ci-trust-9f86d081-19'], 2) };
   expect(await main(args('healthy-jest'), github('healthy-jest', pages))).toEqual(TRUSTED);

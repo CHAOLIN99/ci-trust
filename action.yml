@@ -10,6 +10,9 @@ inputs:
   require:
     description: Other jobs that must have passed, one name per line.
     default: ''
+  baseline:
+    description: Any text. Change it after you removed tests or made them much faster on purpose; only runs with the same text are compared.
+    default: ''
   token:
     description: Token with `contents` and `actions` read access.
     default: ${{ github.token }}
@@ -24,6 +27,7 @@ runs:
         TEST_JOB: ${{ inputs.test-job }}
         REPORT: ${{ inputs.report }}
         REQUIRE: ${{ inputs.require }}
+        BASELINE: ${{ inputs.baseline }}
         COUNT_FILE: ${{ runner.temp }}/ci-trust-count.txt
     # Later runs read the count from the name of this upload. Skipped when a rule fired, because the step above failed.
     - if: steps.check.outputs.count-name != ''
