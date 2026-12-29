@@ -96,7 +96,7 @@ One checkbox is one PR of at most 400 changed lines. A deep clean follows every 
 - [x] JUnit reader for Vitest, Jest and pytest output, then R5 and R6.
 - [x] R2, from the workflow file and the report.
 - [x] R1, from saved API responses.
-- [x] CLI: `ci-trust check --repo <owner/name> --run <id> --report <file> --test-job <name>`, with `--require <job>` (repeatable) and `--json`. `--test-job` names the job that wrote the report and is always required. The verdict is at best `unknown` unless the report, the workflow file and the whole job list were read, and for every required name the list has at least one job and all jobs with that name concluded `success` or `skipped`. A required `test (3.12)` or `call / test` may be absent when the whole matrix or called workflow was skipped (not verified; check in M4).
+- [x] CLI: `ci-trust check --repo <owner/name> --run <id> --report <file> --test-job <name>`, with `--require <job>` (repeatable) and `--json`. `--test-job` names the job that wrote the report and is always required. The verdict is at best `unknown` unless the report, the workflow file and the whole job list were read, and for every required name the list has at least one job and all jobs with that name concluded `success` or `skipped`. A required `test (3.12)` or `call / test` may be absent when the whole matrix or called workflow was skipped (verified on 2026-12-29): GitHub then lists one skipped job instead. A called workflow and a matrix job without a `name:` are listed under the plain name, `test` ([one](https://github.com/vuejs/core/actions/runs/52622516067), [other](https://github.com/fastapi/fastapi/actions/runs/52324379400)); a `name:` with an expression is listed unfilled, as `test (${{ matrix.py }})` ([run](https://github.com/vitejs/vite/actions/runs/51569234008)). R1 does not see that the required job was skipped, and the verdict is `unknown`.
 
 **M2: rules that need history**
 - [x] R4, from job times.
@@ -110,7 +110,17 @@ One checkbox is one PR of at most 400 changed lines. A deep clean follows every 
 - [x] Install it on one of the author's own repos and make a test job skip on purpose. Done when the Action turns red. In [this run](https://github.com/CHAOLIN99/cross-cultural-norm-violation-probe/actions/runs/52366275182) of [PR 8](https://github.com/CHAOLIN99/cross-cultural-norm-violation-probe/pull/8) GitHub accepted the skipped `test` job as a passed required check, while `ci-trust` failed on R1 and R4 and saved no count.
 
 **M4: measure**
-- [ ] R1, R2 and R4 on past runs of 20 public repos, read-only, with the required jobs picked by hand. Label every alert by hand and publish the false-alarm rate, whatever it is. Set the R4 threshold from half the repos and report the result on the other half. Include a skipped matrix and a skipped called workflow, to see which job names GitHub lists.
+
+Method for R1, R2 and R4, written before any rule ran on these repos. The script is `measure/`, the repos and jobs are in `measure/targets.ts`: well-known active projects picked by hand, one main test job each, so the result does not speak for all repos.
+- It takes the 50 newest green runs per repo, from any branch, and only reads. That is about 2,600 requests per half, more when the runs share little history, so one half per hour. A run in which every job was skipped is not green on GitHub and is missing here.
+- Every alert gets one label. *Real*: the tests did not run and nobody meant that, or a failure of theirs would go unseen and nobody meant that. *Intended*: it was set up on purpose, such as no tests for a change in the docs, or an experimental version that may fail. *Wrong*: the tests ran, and a failure would show. Intended and wrong both count as false alarms. The agent proposes labels with evidence, and the owner confirms them.
+- R1: the rate is over the runs that have the job. An absent job is listed apart.
+- R2: it judges a setting, which can repeat in all 50 runs, so report it per repo as well as per run. It counts only repos where the test command was recognized; report how many those are.
+- R4: a skipped job takes 0 s and is under every limit, so set the limit only on jobs that succeeded, and report the skipped ones apart. On the `tune` half, label every such run that took under 50% of its median. The new limit is the highest of 5%, 10%, ... 50% with at most 1 false alarm per 200 of these runs with enough history. If none qualifies, 25% stays and the result says so. Report the new limit, and today's 25%, on the `test` half. The owner approves any change of the limit.
+- It cannot show how many bad runs the rules miss: nobody knows which of these runs were bad.
+
+- [x] The script and the choice of repos.
+- [ ] Run it, label every alert, and publish the false-alarm rate, whatever it is.
 - [ ] R3, R5 and R6 need test reports, which most repos do not keep. Measure them on the author's own repos and on public repos that upload JUnit files, and publish how few that was.
 - [x] Give the owner a way to accept a lower test count: the `baseline` label (section 3). Without it, after a deliberate cut of more than 30%, R3 fails every run; failed runs never join the history, so the median cannot follow and the default branch stays red until the old counts expire. R4 has the same problem after a deliberate speed-up to under 25% of the median, and job times do not expire with the counts.
 - [ ] Release v0.1.0 with that result in the README.

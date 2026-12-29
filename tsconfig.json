@@ -14,5 +14,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["src", "tests", "vitest.config.ts", "rolldown.config.ts"]
+  "include": ["src", "measure", "tests", "vitest.config.ts", "rolldown.config.ts"]
 }

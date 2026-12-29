@@ -15,7 +15,7 @@
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run --dir tests",
     "unused": "knip",
-    "duplicates": "jscpd src tests",
+    "duplicates": "jscpd src measure tests",
     "build": "rolldown -c",
     "bundle": "sh scripts/check-bundle.sh",
     "mutate": "stryker run",
