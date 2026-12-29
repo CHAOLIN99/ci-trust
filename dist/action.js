@@ -126,7 +126,7 @@ function hiddenFailure(jobConclusion, job, report) {
 	} : void 0;
 }
 function hiddenBy(step) {
-	const statements = statementsOf(step);
+	const statements = statementsOf(step.run);
 	return [...step.continueOnError && statements.some(runsTests) ? ["continue-on-error: true"] : [], ...statements.some(endsInTrue) ? ["|| true"] : []].map((name) => `test step ${JSON.stringify(step.name)} can hide failures with "${name}"`);
 }
 /** Why a test command could fail, or not run, without failing the job, in ways R2 does not report. */
@@ -144,14 +144,10 @@ function mentionsTests(statement) {
 	return runsTests(statement.replace(/^\s*((then|else|do)\s+)?(if|elif|while|until)\s/, ""));
 }
 function unquotedStatements(step) {
-	const run = step.run.split("\n").map(unquoted).join("\n");
-	return statementsOf({
-		...step,
-		run
-	}).filter((statement) => statement.trim() !== "");
+	return statementsOf(step.run.split("\n").map(unquoted).join("\n")).filter((statement) => statement.trim() !== "");
 }
-function statementsOf(step) {
-	return step.run.replaceAll(/\\\r?\n/g, "").split("\n").flatMap((line) => line.replace(/(^|\s)#.*/, "").split(";"));
+function statementsOf(run) {
+	return run.replaceAll(/\\\r?\n/g, "").split("\n").flatMap((line) => line.replace(/(^|\s)#.*/, "").split(";"));
 }
 function endsInTrue(statement) {
 	return statement.split(/\|\|\s*true\b/).slice(0, -1).some((before) => runsTests(openGroup(before)));

@@ -8,7 +8,8 @@ const noSteps: JobSteps = { status: 'read', steps: [] };
 const missing: Report = { status: 'missing' };
 const twoFailed: Report = { status: 'read', total: 20, executed: 19, failed: 2 };
 
-const step = (run: string, continueOnError = false): JobSteps => ({ status: 'read', steps: [{ name: 'Test', run, continueOnError, conditional: false }] });
+const command = (run: string, change: Partial<Step> = {}): Step => ({ name: 'Test', run, continueOnError: false, conditional: false, ...change });
+const step = (run: string, change: Partial<Step> = {}): JobSteps => ({ status: 'read', steps: [command(run, change)] });
 const fires = (job: JobSteps) => hiddenFailure('success', job, missing) !== undefined;
 
 function onFixture(name: string) {
@@ -49,8 +50,7 @@ test('failed tests in a job that failed are not hidden', () => {
 });
 
 test('a step name with a line break stays on one line', () => {
-  const job: JobSteps = { status: 'read', steps: [{ name: 'a\nb', run: 'pytest || true', continueOnError: false, conditional: false }] };
-  expect(hiddenFailure('success', job, missing)?.evidence).toBe(String.raw`test step "a\nb" can hide failures with "|| true"`);
+  expect(hiddenFailure('success', step('pytest || true', { name: 'a\nb' }), missing)?.evidence).toBe(String.raw`test step "a\nb" can hide failures with "|| true"`);
 });
 
 test.each([
@@ -95,14 +95,14 @@ test.each([
   'cd web && yarn test',
   'npm ci\nnpm test',
 ])('continue-on-error hides a failure of: %s', (run) => {
-  expect(fires(step(run, true))).toBe(true);
+  expect(fires(step(run, { continueOnError: true }))).toBe(true);
   expect(fires(step(run))).toBe(false);
 });
 
 test.each(['pip install pytest', 'echo pytest', '"my tool" pytest', 'python -c "import pytest"', "python -c 'import pytest'", 'python-build pytest', './env=ci pytest', 'uv run', '# npm ci && pytest', 'pnpm exec eslint src test', 'test -f junit.xml', './ci.sh', 'npm run testing', 'npm run latest', 'pytest-watch'])(
   'not a test command: %s',
   (run) => {
-    expect(fires(step(run, true))).toBe(false);
+    expect(fires(step(run, { continueOnError: true }))).toBe(false);
     expect(fires(step(`${run} || true`))).toBe(false);
   },
 );
@@ -135,8 +135,6 @@ test.each(['npm test && (codecov || true)', 'npm test && { codecov || true; }', 
   },
 );
 
-const command = (run: string, change: Partial<Step> = {}): Step => ({ name: 'Test', run, continueOnError: false, conditional: false, ...change });
-
 test.each([
   'npm test',
   'npm ci && npm test',
@@ -168,6 +166,7 @@ test.each([
   '[ -f x ] || exit 0\nnpm test',
   'if [ ! -f x ]; then exit; fi\nnpm test',
   'for i in 1 2; do if npm test; then break; fi; done',
+  'while true; do  if npm test; then break; fi; done\nnpm test',
   'set  +e\nnpm test\necho done',
   '[ -d web ] && npm test\necho end',
   '  if npm test; then echo ok; fi\nnpm test',
