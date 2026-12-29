@@ -17,8 +17,9 @@ test('unknown is a warning, does not fail, and saves the count', async () => {
 });
 
 test('suspicious fails and saves no count', async () => {
-  const { log, saved, code } = await action(inputs('r2-hidden-failure'), () => Promise.resolve('{"total_count":1,"jobs":[{"name":"test","conclusion":"success"}]}'));
+  const { log, summary, saved, code } = await action(inputs('r2-hidden-failure'), () => Promise.resolve('{"total_count":1,"jobs":[{"name":"test","conclusion":"success"}]}'));
   expect(log).toMatch(/\n::error title=ci-trust::suspicious%0AR2: /);
+  expect(summary).toContain('not evidence that the tests passed');
   expect(saved).toBeUndefined();
   expect(code).toBe(1);
 });

@@ -42,7 +42,7 @@ jobs:
 
 **ci-trust does not replace your required checks.** A test job that failed or was cancelled gives `unknown`, so the ci-trust job stays green. Keep the test job, and the jobs in `require`, as required checks too.
 
-`suspicious` fails the job. `unknown` is a warning: it needs 5 successful runs on the default branch to compare with, and failing those would mean never getting them. The reasons are on the run's summary page. `require` lists other jobs that must have passed for `trusted`, one per line; put them in `needs:` too. Look at the first summary: "is not in the run" means that a job name is wrong, and then a skipped job goes unnoticed. Unless something suspicious was found, the Action also uploads a small file that holds the number of tests.
+`suspicious` fails the job. `unknown` is a warning: it needs 5 successful runs on the default branch to compare with, and failing those would mean never getting them. The reasons are on the run's summary page. `require` lists other jobs that must have passed for `trusted`, one per line; put them in `needs:` too. Look at the first summary: "is not in the run" means that a job name is wrong, and then a skipped job goes unnoticed. If it could read the report and found nothing suspicious, the Action also uploads a small file that holds the number of tests.
 
 ## On the command line
 
@@ -67,7 +67,7 @@ No sign that this green result is an accident. It does not protect against someo
 
 - A required job that was skipped, which GitHub [reports as success](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions).
 - A run that executed far fewer tests than recent runs, or finished far too fast. Both need at least 5 earlier runs on the default branch, and the first also needs each run to save its test count, which the Action does.
-- A test step whose failure is hidden by `continue-on-error` or `|| true`.
+- A test step whose failure is hidden by `continue-on-error` or `|| true`, or a passed test job whose report lists failed tests.
 - A test report that is missing, empty or all skipped.
 
 Later: telling a flaky failure from a real bug by rerunning it, and checking a proposed fix by breaking the code on purpose.

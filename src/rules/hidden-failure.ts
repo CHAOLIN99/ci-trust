@@ -25,7 +25,7 @@ export function hiddenFailure(jobConclusion: string, job: JobSteps, report: Repo
 }
 
 function hiddenBy(step: Step): string[] {
-  const statements = statementsOf(step);
+  const statements = statementsOf(step.run);
   const setting = [
     ...(step.continueOnError && statements.some(runsTests) ? ['continue-on-error: true'] : []),
     ...(statements.some(endsInTrue) ? ['|| true'] : []),
@@ -61,11 +61,11 @@ function mentionsTests(statement: string): boolean {
 // Without the quotes, a `#` in a test name does not start a comment.
 function unquotedStatements(step: Step): string[] {
   const run = step.run.split('\n').map(unquoted).join('\n');
-  return statementsOf({ ...step, run }).filter((statement) => statement.trim() !== '');
+  return statementsOf(run).filter((statement) => statement.trim() !== '');
 }
 
-function statementsOf(step: Step): string[] {
-  return step.run
+function statementsOf(run: string): string[] {
+  return run
     .replaceAll(/\\\r?\n/g, '')
     .split('\n')
     .flatMap((line) => line.replace(/(^|\s)#.*/, '').split(';'));
