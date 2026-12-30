@@ -64,6 +64,7 @@ const args = (fixture: string, ...more: string[]) => [
   ...['check', '--repo', 'me/app', '--run', '200', '--test-job', 'test'],
   ...['--report', `${folder(fixture)}/junit.xml`, ...more],
 ];
+const inputs = (fixture: string) => ({ GITHUB_REPOSITORY: 'me/app', GITHUB_RUN_ID: '200', TEST_JOB: 'test', REPORT: `${folder(fixture)}/junit.xml` });
 const TIMES = { started_at: '2026-12-10T10:00:05Z', completed_at: '2026-12-10T10:01:05Z' };
 type Job = [name: string, conclusion: string | null];
 const page = (number: number, total: number, ...list: Job[]) => ({
@@ -76,8 +77,7 @@ test.each(['healthy-pytest', 'healthy-vitest', 'healthy-jest'])('%s is trusted',
 });
 
 test('the Action reports a trusted run as a notice', async () => {
-  const env = { GITHUB_REPOSITORY: 'me/app', GITHUB_RUN_ID: '200', TEST_JOB: 'test', REPORT: `${folder('healthy-jest')}/junit.xml` };
-  expect(await action(env, github('healthy-jest'))).toEqual({
+  expect(await action(inputs('healthy-jest'), github('healthy-jest'))).toEqual({
     log: 'trusted\n::notice title=ci-trust::trusted',
     summary: '### ci-trust: trusted\n\nNo sign that this green result is an accident.\n\n```\ntrusted\n```\n',
     saved: { name: 'ci-trust-9f86d081-19', count: 19 },
@@ -224,19 +224,16 @@ test('forks do not push the 10 newest own runs out of the history', async () => 
 });
 
 const V2 = 'ci-trust-6ad505f2';
-const historyOf = (count: (run: Run) => string[]) => earlier(history.map((run) => ({ ...run, saved: count(run) })));
-const v2 = historyOf(({ executed }) => [`${V2}-${String(executed)}`]);
-const NO_RUNS = 'not proven: job time: not enough history, 0 of 5 earlier runs\nnot proven: number of tests: not enough history, 0 of 5 earlier runs';
+const v2 = earlier(history.map((run) => ({ ...run, saved: [`${V2}-${String(run.executed)}`] })));
 
 test.each(['r3-fewer-tests', 'r4-too-fast'])('%s: a new baseline ignores the runs before it, and an old one does not', async (fixture) => {
   const verdict = async (changes = {}) => (await main(args(fixture, '--baseline', 'v2'), github(fixture, changes))).output;
-  expect(await verdict()).toMatch(new RegExp(`^unknown\n(.+\n)*${NO_RUNS}`));
+  expect(await verdict()).toMatch(new RegExp(`^unknown\n(.+\n)*not proven: ${FOUR_RUNS.replaceAll('4 of', '0 of')}`));
   expect(await verdict(v2)).toMatch(/^suspicious\nR[34]: /);
 });
 
 test('the Action compares only runs with its baseline', async () => {
-  const env = { GITHUB_REPOSITORY: 'me/app', GITHUB_RUN_ID: '200', TEST_JOB: 'test', REPORT: `${folder('r3-fewer-tests')}/junit.xml` };
-  const code = async (BASELINE: string) => (await action({ ...env, BASELINE }, github('r3-fewer-tests'))).code;
+  const code = async (BASELINE: string) => (await action({ ...inputs('r3-fewer-tests'), BASELINE }, github('r3-fewer-tests'))).code;
   expect(await code('')).toBe(1);
   expect(await code('v2')).toBe(0);
 });
@@ -247,7 +244,7 @@ test('a run with the same baseline as 5 earlier ones is trusted', async () => {
 
 test('counts with a baseline are not compared with a run that has none', async () => {
   const { output } = await main(args('healthy-jest'), github('healthy-jest', v2));
-  expect(output).toBe('unknown\nnot proven: number of tests: not enough history, 0 of 5 earlier runs');
+  expect(output).toBe(`unknown\nnot proven: ${FOUR_COUNTS.replace('4 of', '0 of')}`);
 });
 
 test('a count on the second page of artifacts is found', async () => {

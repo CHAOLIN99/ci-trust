@@ -124,7 +124,7 @@ Method for R1, R2 and R4, written before any rule ran on these repos. The script
 - [ ] A skipped matrix or called workflow, which R1 does not see (52 of the 1,000 runs below; none looks like an accident, judging by titles, changed files and, for 15 runs of one repo, an `if:` that leaves the tests to the push run). Choose between options with the owner first.
 - [ ] Recognize the test command in more than 2 of 20 repos. Choose between options with the owner first.
 - [ ] R3, R5 and R6 need test reports, which most repos do not keep. Measure them on the author's own repos and on public repos that upload JUnit files, and publish how few that was.
-- [x] Give the owner a way to accept a lower test count: the `baseline` label (section 3). Without it, after a deliberate cut of more than 30%, R3 fails every run; failed runs never join the history, so the median cannot follow and the default branch stays red until the old counts expire. R4 has the same problem after a deliberate speed-up to under 25% of the median, and job times do not expire with the counts.
+- [x] Give the owner a way to accept a lower test count: the `baseline` label (section 3). Failed runs never join the history, so without it R3 stays red after a deliberate cut of more than 30% of the tests, and R4 after a big speed-up.
 - [ ] Release v0.1.0 with that result in the README.
 
 Result for R1, R2 and R4, run on 2026-12-29, 500 runs per half. The agent proposed the labels and the owner confirmed them. No alert was *real*.

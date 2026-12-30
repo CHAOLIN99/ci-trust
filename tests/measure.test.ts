@@ -78,12 +78,14 @@ test.each([
   ['works on the fourth try', 3, 4, 50],
   ['keeps failing', 9, 4, 'run/80 was not read in full: Error: GitHub answered 502'],
 ])('a request that GitHub answers with a server error %s', async (_, failures, tries, result) => {
-  vi.useFakeTimers({ toFake: ['setTimeout'] });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] });
+  const start = Date.now();
   const answer = github();
   let failed = 0;
   const get = vi.fn((path: string) => (path === jobsPath(80) && failed++ < failures ? Promise.reject(new Error('GitHub answered 502')) : answer(path)));
   const rows = measure(target, get).then(({ length }) => length, String);
   await vi.runAllTimersAsync();
+  expect(Date.now() - start).toBe(21_000);
   vi.useRealTimers();
   expect(await rows).toEqual(typeof result === 'number' ? result : expect.stringContaining(result));
   expect(get.mock.calls.filter(([path]) => path === jobsPath(80))).toHaveLength(tries);
