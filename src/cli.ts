@@ -4,7 +4,7 @@ import { loadRun, type Get } from './github/run.ts';
 import { readReport } from './report/junit.ts';
 import { exitCode } from './verdict.ts';
 
-const USAGE = 'usage: ci-trust check --repo <owner/name> --run <id> --report <file> --test-job <name> [--require <job>]... [--baseline <label>] [--json]';
+const USAGE = 'usage: ci-trust check --repo <owner/name> --run <id> --report <file> --test-job <name> [--test-command <command>] [--require <job>]... [--baseline <label>] [--json]';
 
 export async function main(args: string[], get: Get): Promise<{ output: string; code: number }> {
   const options = parse(args);
@@ -20,15 +20,17 @@ interface Options {
   run: string;
   report: string;
   testJob: string;
+  /** Counts as a test command besides the known ones. */
+  testCommand: string | undefined;
   require: string[];
   /** Only earlier runs with the same label are compared; empty for no label. */
   baseline: string;
 }
 
-export async function judge({ repo, run, report: path, testJob, require, baseline }: Options, get: Get): Promise<{ result: Result; executed: number | undefined }> {
+export async function judge({ repo, run, report: path, testJob, testCommand, require, baseline }: Options, get: Get): Promise<{ result: Result; executed: number | undefined }> {
   const evidence = await loadRun(get, repo, run, testJob, baseline);
   const report = readReport(path);
-  return { result: check(testJob, require, { ...evidence, report }), executed: report.status === 'read' ? report.executed : undefined };
+  return { result: check(testJob, require, { ...evidence, report }, testCommand), executed: report.status === 'read' ? report.executed : undefined };
 }
 
 function parse(args: string[]) {
@@ -42,14 +44,15 @@ function parse(args: string[]) {
         run: string,
         report: string,
         'test-job': string,
+        'test-command': string,
         require: { type: 'string', multiple: true, default: [] },
         baseline: { type: 'string', default: '' },
         json: { type: 'boolean', default: false },
       },
     });
-    const { repo = '', run = '', report, 'test-job': testJob, require, baseline, json } = values;
+    const { repo = '', run = '', report, 'test-job': testJob, 'test-command': testCommand, require, baseline, json } = values;
     if (positionals.join(' ') !== 'check' || !/^(?!\.+\/)[\w.-]+\/(?!\.+$)[\w.-]+$/.test(repo) || !/^\d+$/.test(run)) return undefined;
-    return report && testJob ? { repo, run, report, testJob, require, baseline, json } : undefined;
+    return report && testJob ? { repo, run, report, testJob, testCommand, require, baseline, json } : undefined;
   } catch {
     return undefined;
   }

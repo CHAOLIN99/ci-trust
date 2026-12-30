@@ -174,6 +174,12 @@ test('unknown when the report cannot be read and the job did not pass', async ()
   expect(code).toBe(2);
 });
 
+test('--test-command names a command that runs the tests', async () => {
+  const custom = github('healthy-jest', { [WORKFLOW]: 'jobs: { test: { steps: [{ run: make ci }] } }' });
+  expect((await main(args('healthy-jest'), custom)).code).toBe(2);
+  expect(await main(args('healthy-jest', '--test-command', 'make ci'), custom)).toEqual(TRUSTED);
+});
+
 test('--require adds jobs, and a repeated name counts once', async () => {
   const more = ['--require', 'lint', '--require', 'lint', '--require', 'test'];
   expect((await main(args('healthy-jest', ...more), github('healthy-jest'))).output).toBe(

@@ -7,6 +7,9 @@ inputs:
   report:
     description: Path of the JUnit report that the test job uploaded.
     required: true
+  test-command:
+    description: The command that runs the tests, such as `make ci`, if it is not pytest, Vitest, Jest or a package manager's test script.
+    default: ''
   require:
     description: Other jobs that must have passed, one name per line.
     default: ''
@@ -25,6 +28,7 @@ runs:
       env:
         GITHUB_TOKEN: ${{ inputs.token }}
         TEST_JOB: ${{ inputs.test-job }}
+        TEST_COMMAND: ${{ inputs.test-command }}
         REPORT: ${{ inputs.report }}
         REQUIRE: ${{ inputs.require }}
         BASELINE: ${{ inputs.baseline }}

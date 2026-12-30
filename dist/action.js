@@ -145,31 +145,31 @@ const LAUNCHERS = /* @__PURE__ */ new Set([
 const PYTHON = /(^|\/)python[\d.]*$/;
 const EARLY_EXIT = /\bexit\b(?!\s+[1-9])/;
 const TAKES_VALUE = /* @__PURE__ */ new Set(["workspace", "timeout"]);
-function hiddenFailure(jobConclusion, job, report) {
-	const problems = job.status === "read" ? job.steps.flatMap(hiddenBy) : [];
+function hiddenFailure(jobConclusion, job, report, testCommand = "") {
+	const problems = job.status === "read" ? job.steps.flatMap((step) => hiddenBy(step, testCommand)) : [];
 	if (jobConclusion === "success" && report.status === "read" && report.failed > 0) problems.push(`the test job passed but ${String(report.failed)} of ${String(report.total)} tests in its report failed`);
 	return problems.length > 0 ? {
 		rule: "R2",
 		evidence: problems.join("; ")
 	} : void 0;
 }
-function hiddenBy(step) {
+function hiddenBy(step, testCommand) {
 	const statements = statementsOf(step.run);
-	return [...step.continueOnError && statements.some(runsTests) ? ["continue-on-error: true"] : [], ...statements.some(endsInTrue) ? ["|| true"] : []].map((name) => `test step ${JSON.stringify(step.name)} can hide failures with "${name}"`);
+	return [...step.continueOnError && statements.some((statement) => runsTests(statement, testCommand)) ? ["continue-on-error: true"] : [], ...statements.some((statement) => endsInTrue(statement, testCommand)) ? ["|| true"] : []].map((name) => `test step ${JSON.stringify(step.name)} can hide failures with "${name}"`);
 }
 /** Why a test command could fail, or not run, without failing the job, in ways R2 does not report. */
-function unprovenCommands(steps) {
-	const testSteps = steps.filter((step) => unquotedStatements(step).some(mentionsTests));
-	return [...testSteps.some((step) => !step.conditional) ? [] : ["no step without an \"if:\" runs a known test command, so a failure could go unseen"], ...testSteps.filter((step) => !failsWithItsTests(step)).map((step) => `test step ${JSON.stringify(step.name)} could pass although its test command failed`)];
+function unprovenCommands(steps, testCommand = "") {
+	const testSteps = steps.filter((step) => unquotedStatements(step).some((statement) => mentionsTests(statement, testCommand)));
+	return [...testSteps.some((step) => !step.conditional) ? [] : ["no step without an \"if:\" runs a known test command, so a failure could go unseen"], ...testSteps.filter((step) => !failsWithItsTests(step, testCommand)).map((step) => `test step ${JSON.stringify(step.name)} could pass although its test command failed`)];
 }
-function failsWithItsTests(step) {
+function failsWithItsTests(step, testCommand) {
 	const statements = unquotedStatements(step);
 	const last = statements.pop() ?? "";
 	const plain = !/[|()!`]|(?<!&)&(?!&)/.test(last.replaceAll(/>&\d/g, ""));
-	return step.continueOnError !== void 0 && plain && runsTests(last) && !statements.some((statement) => mentionsTests(statement) || EARLY_EXIT.test(statement));
+	return step.continueOnError !== void 0 && plain && runsTests(last, testCommand) && !statements.some((statement) => mentionsTests(statement, testCommand) || EARLY_EXIT.test(statement));
 }
-function mentionsTests(statement) {
-	return runsTests(statement.replace(/^\s*((then|else|do)\s+)?(if|elif|while|until)\s/, ""));
+function mentionsTests(statement, testCommand) {
+	return runsTests(statement.replace(/^\s*((then|else|do)\s+)?(if|elif|while|until)\s/, ""), testCommand);
 }
 function unquotedStatements(step) {
 	return statementsOf(step.run.split("\n").map(unquoted).join("\n")).filter((statement) => statement.trim() !== "");
@@ -177,8 +177,8 @@ function unquotedStatements(step) {
 function statementsOf(run) {
 	return run.replaceAll(/\\\r?\n/g, "").split("\n").flatMap((line) => line.replace(/(^|\s)#.*/, "").split(";"));
 }
-function endsInTrue(statement) {
-	return statement.split(/\|\|\s*true\b/).slice(0, -1).some((before) => runsTests(openGroup(before)));
+function endsInTrue(statement, testCommand) {
+	return statement.split(/\|\|\s*true\b/).slice(0, -1).some((before) => runsTests(openGroup(before), testCommand));
 }
 function openGroup(command) {
 	const open = [];
@@ -186,19 +186,27 @@ function openGroup(command) {
 	else open.pop();
 	return command.slice(open.at(-1) ?? 0);
 }
-function runsTests(statement) {
-	return statement.split(/&&|[|()]/).some(isTestCommand);
+function runsTests(statement, testCommand) {
+	const named = wordsOf(testCommand);
+	return statement.split(/&&|[|()]/).map((command) => wordsOf(unquoted(command))).some((words) => isNamed(words, named) || isTestCommand(words));
 }
-function isTestCommand(command) {
+function isNamed(words, named) {
+	const last = words.findIndex((word) => word.startsWith("-") || TAKES_VALUE.has(word) || !isPrefix(word));
+	return named.length > 0 && words.slice(0, last + 1).some((_, start) => named.every((word, index) => word === words[start + index]));
+}
+function isTestCommand(words) {
 	let packageManager = false;
 	let maybeValue = false;
-	for (const word of unquoted(command).trim().split(/\s+/)) {
+	for (const word of words) {
 		if (RUNNER.test(word) || packageManager && TEST_SCRIPT.test(word)) return true;
 		packageManager ||= PACKAGE_MANAGERS.has(word);
 		if (!maybeValue && !isPrefix(word)) return false;
 		maybeValue = word.startsWith("-") || TAKES_VALUE.has(word);
 	}
 	return false;
+}
+function wordsOf(command) {
+	return command.split(/\s+/).filter((word) => word !== "");
 }
 function unquoted(command) {
 	return command.replaceAll(/"(?:\\.|[^"\\])*"|'[^']*'/g, (text) => /[\s#;]/.test(text) ? "text" : text.slice(1, -1));
@@ -246,14 +254,14 @@ function tooFast(job, earlier) {
 	};
 }
 // src/check.ts
-function check(testJob, otherJobs, { run, steps, earlier, uploads, report }) {
+function check(testJob, otherJobs, { run, steps, earlier, uploads, report }, testCommand) {
 	const required = [.../* @__PURE__ */ new Set([testJob, ...otherJobs])];
 	const testJobs = jobsNamed(run, testJob);
 	const conclusion = testJobs.length > 0 && testJobs.every((job) => job.conclusion === "success") ? "success" : "not success";
 	const timed = onlyJob(run, testJob);
 	const findings = [
 		skippedJob(required, run),
-		hiddenFailure(conclusion, steps, report),
+		hiddenFailure(conclusion, steps, report, testCommand),
 		fewerTests(report, earlier),
 		tooFast(timed, earlier),
 		nothingRan(report),
@@ -261,7 +269,7 @@ function check(testJob, otherJobs, { run, steps, earlier, uploads, report }) {
 	].filter((finding) => finding !== void 0);
 	const unproven = [
 		...run.status === "read" ? required.flatMap((name) => unprovenJob(name, run)) : [`job list: ${run.reason}`],
-		...(steps.status === "read" ? unprovenCommands(steps.steps) : [steps.reason]).map((reason) => `workflow file: ${reason}`),
+		...(steps.status === "read" ? unprovenCommands(steps.steps, testCommand) : [steps.reason]).map((reason) => `workflow file: ${reason}`),
 		...timed?.seconds === void 0 ? ["job time: the run does not have exactly one finished test job"] : [],
 		...unprovenHistory(earlier),
 		...unprovenReport(report, timed, uploads).map((reason) => `report: ${reason}`)
@@ -6905,11 +6913,11 @@ function readSteps(workflow, jobName) {
 }
 function stepsIfShownAs(jobName, id, job) {
 	const name = field(job, "name") ?? id;
-	if (typeof name !== "string") return [void 0];
-	const expression = name.indexOf("${{");
-	if (expression >= 0) return jobName.startsWith(name.slice(0, expression)) ? [void 0] : [];
-	const hasMatrix = field(field(job, "strategy"), "matrix") !== void 0;
-	return jobName === name || hasMatrix && jobName.startsWith(`${name} (`) ? [field(job, "steps")] : [];
+	if (typeof name !== "string" || name === "") return [void 0];
+	const strategy = field(job, "strategy");
+	const own = typeof strategy === "string" || field(strategy, "matrix") !== void 0 ? [name, `${name} (\${{}})`] : [name];
+	const called = field(job, "uses") === void 0 ? [] : own.map((template) => `${template} / \${{}}`);
+	return jobName.endsWith("...") || [...own, ...called].some((template) => fits(template, jobName)) ? [field(job, "steps")] : [];
 }
 function toStep(step) {
 	const run = field(step, "run");
@@ -12250,14 +12258,14 @@ function children(node, name) {
 	return Array.isArray(value) ? value : [value];
 }
 // src/cli.ts
-async function judge({ repo, run, report: path, testJob, require, baseline }, get) {
+async function judge({ repo, run, report: path, testJob, testCommand, require, baseline }, get) {
 	const evidence = await loadRun(get, repo, run, testJob, baseline);
 	const report = readReport(path);
 	return {
 		result: check(testJob, require, {
 			...evidence,
 			report
-		}),
+		}, testCommand),
 		executed: report.status === "read" ? report.executed : void 0
 	};
 }
@@ -12278,13 +12286,14 @@ const NOTES = {
 	unknown: "Something is missing or not proven, so do not read this as trusted."
 };
 async function action(env, get) {
-	const { GITHUB_REPOSITORY: repo = "", GITHUB_RUN_ID: run = "", REPORT: report, TEST_JOB: testJob, REQUIRE = "", BASELINE: baseline = "" } = env;
+	const { GITHUB_REPOSITORY: repo = "", GITHUB_RUN_ID: run = "", REPORT: report, TEST_JOB: testJob, TEST_COMMAND: testCommand, REQUIRE = "", BASELINE: baseline = "" } = env;
 	if (!report || !testJob) return failure("the inputs \"report\" and \"test-job\" are required");
 	const { result, executed } = await judge({
 		repo,
 		run,
 		report,
 		testJob,
+		testCommand,
 		require: REQUIRE.split("\n").map((name) => name.trim()).filter((name) => name !== ""),
 		baseline
 	}, get);

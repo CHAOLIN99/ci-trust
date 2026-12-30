@@ -37,6 +37,13 @@ test('each line of "require" is one job', async () => {
   expect(log.match(/(?<=^not proven: required job ).+(?= is not)/gm)).toEqual(['"test"', '"lint, all"', '"build"']);
 });
 
+test('the test command reaches the rules', async () => {
+  const get = (path: string) => Promise.resolve(path.includes('/contents/') ? 'jobs: { test: { steps: [{ run: make ci || true }] } }' : '{}');
+  const log = async (TEST_COMMAND: string) => (await action({ ...inputs('healthy-jest'), TEST_COMMAND }, get)).log;
+  expect(await log('')).not.toContain('R2: ');
+  expect(await log('make ci')).toContain('R2: test step "make ci || true" can hide failures with "|| true"');
+});
+
 test('the baseline is part of the name of the saved count', async () => {
   const name = async (BASELINE: string) => (await action({ ...inputs('healthy-jest'), BASELINE }, offline)).saved?.name;
   expect(await name('')).toBe('ci-trust-9f86d081-19');

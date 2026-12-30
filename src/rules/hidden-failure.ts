@@ -16,46 +16,46 @@ const PYTHON = /(^|\/)python[\d.]*$/;
 const EARLY_EXIT = /\bexit\b(?!\s+[1-9])/;
 const TAKES_VALUE = new Set(['workspace', 'timeout']);
 
-export function hiddenFailure(jobConclusion: string, job: JobSteps, report: Report): Finding | undefined {
-  const problems = job.status === 'read' ? job.steps.flatMap(hiddenBy) : [];
+export function hiddenFailure(jobConclusion: string, job: JobSteps, report: Report, testCommand = ''): Finding | undefined {
+  const problems = job.status === 'read' ? job.steps.flatMap((step) => hiddenBy(step, testCommand)) : [];
   if (jobConclusion === 'success' && report.status === 'read' && report.failed > 0) {
     problems.push(`the test job passed but ${String(report.failed)} of ${String(report.total)} tests in its report failed`);
   }
   return problems.length > 0 ? { rule: 'R2', evidence: problems.join('; ') } : undefined;
 }
 
-function hiddenBy(step: Step): string[] {
+function hiddenBy(step: Step, testCommand: string): string[] {
   const statements = statementsOf(step.run);
   const setting = [
-    ...(step.continueOnError && statements.some(runsTests) ? ['continue-on-error: true'] : []),
-    ...(statements.some(endsInTrue) ? ['|| true'] : []),
+    ...(step.continueOnError && statements.some((statement) => runsTests(statement, testCommand)) ? ['continue-on-error: true'] : []),
+    ...(statements.some((statement) => endsInTrue(statement, testCommand)) ? ['|| true'] : []),
   ];
   // Quoted as JSON so that a name with a line break stays on one line.
   return setting.map((name) => `test step ${JSON.stringify(step.name)} can hide failures with "${name}"`);
 }
 
 /** Why a test command could fail, or not run, without failing the job, in ways R2 does not report. */
-export function unprovenCommands(steps: Step[]): string[] {
-  const testSteps = steps.filter((step) => unquotedStatements(step).some(mentionsTests));
+export function unprovenCommands(steps: Step[], testCommand = ''): string[] {
+  const testSteps = steps.filter((step) => unquotedStatements(step).some((statement) => mentionsTests(statement, testCommand)));
   return [
     ...(testSteps.some((step) => !step.conditional) ? [] : ['no step without an "if:" runs a known test command, so a failure could go unseen']),
     ...testSteps
-      .filter((step) => !failsWithItsTests(step))
+      .filter((step) => !failsWithItsTests(step, testCommand))
       .map((step) => `test step ${JSON.stringify(step.name)} could pass although its test command failed`),
   ];
 }
 
 // The last command decides the result of a step in every shell. After an earlier one fails, PowerShell goes on,
 // and so does bash inside a condition or a list, or after `set +e`.
-function failsWithItsTests(step: Step): boolean {
+function failsWithItsTests(step: Step, testCommand: string): boolean {
   const statements = unquotedStatements(step);
   const last = statements.pop() ?? '';
   const plain = !/[|()!`]|(?<!&)&(?!&)/.test(last.replaceAll(/>&\d/g, ''));
-  return step.continueOnError !== undefined && plain && runsTests(last) && !statements.some((statement) => mentionsTests(statement) || EARLY_EXIT.test(statement));
+  return step.continueOnError !== undefined && plain && runsTests(last, testCommand) && !statements.some((statement) => mentionsTests(statement, testCommand) || EARLY_EXIT.test(statement));
 }
 
-function mentionsTests(statement: string): boolean {
-  return runsTests(statement.replace(/^\s*((then|else|do)\s+)?(if|elif|while|until)\s/, ''));
+function mentionsTests(statement: string, testCommand: string): boolean {
+  return runsTests(statement.replace(/^\s*((then|else|do)\s+)?(if|elif|while|until)\s/, ''), testCommand);
 }
 
 // Without the quotes, a `#` in a test name does not start a comment.
@@ -71,11 +71,11 @@ function statementsOf(run: string): string[] {
     .flatMap((line) => line.replace(/(^|\s)#.*/, '').split(';'));
 }
 
-function endsInTrue(statement: string): boolean {
+function endsInTrue(statement: string, testCommand: string): boolean {
   return statement
     .split(/\|\|\s*true\b/)
     .slice(0, -1)
-    .some((before) => runsTests(openGroup(before)));
+    .some((before) => runsTests(openGroup(before), testCommand));
 }
 
 // In `npm test && (codecov || true)` only the group is covered, so a failing test still fails the step.
@@ -88,15 +88,23 @@ function openGroup(command: string): string {
   return command.slice(open.at(-1) ?? 0);
 }
 
-function runsTests(statement: string): boolean {
-  return statement.split(/&&|[|()]/).some(isTestCommand);
+function runsTests(statement: string, testCommand: string): boolean {
+  const named = wordsOf(testCommand);
+  return statement.split(/&&|[|()]/).map((command) => wordsOf(unquoted(command))).some((words) => isNamed(words, named) || isTestCommand(words));
+}
+
+// Only launchers may come before the named command. After a flag nothing tells its value from the command, so
+// `uvx --with tox ruff` must not count as `tox`; the owner can name the whole command instead.
+function isNamed(words: string[], named: string[]): boolean {
+  const last = words.findIndex((word) => word.startsWith('-') || TAKES_VALUE.has(word) || !isPrefix(word));
+  return named.length > 0 && words.slice(0, last + 1).some((_, start) => named.every((word, index) => word === words[start + index]));
 }
 
 // Looks only at the command position, so `pip install pytest` and `eslint src test` do not count.
-function isTestCommand(command: string): boolean {
+function isTestCommand(words: string[]): boolean {
   let packageManager = false;
   let maybeValue = false;
-  for (const word of unquoted(command).trim().split(/\s+/)) {
+  for (const word of words) {
     if (RUNNER.test(word) || (packageManager && TEST_SCRIPT.test(word))) return true;
     packageManager ||= PACKAGE_MANAGERS.has(word);
     if (!maybeValue && !isPrefix(word)) return false;
@@ -104,6 +112,10 @@ function isTestCommand(command: string): boolean {
     maybeValue = word.startsWith('-') || TAKES_VALUE.has(word);
   }
   return false;
+}
+
+function wordsOf(command: string): string[] {
+  return command.split(/\s+/).filter((word) => word !== '');
 }
 
 // Quoted text is one argument, as in `python -c "import pytest"`, not a command, a comment or the end of one.
