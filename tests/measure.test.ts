@@ -74,6 +74,21 @@ test('one row per run, with what the rules found and what they compared', async 
   ]);
 });
 
+test.each([
+  ['works on the fourth try', 3, 4, 50],
+  ['keeps failing', 9, 4, 'run/80 was not read in full: Error: GitHub answered 502'],
+])('a request that GitHub answers with a server error %s', async (_, failures, tries, result) => {
+  vi.useFakeTimers({ toFake: ['setTimeout'] });
+  const answer = github();
+  let failed = 0;
+  const get = vi.fn((path: string) => (path === jobsPath(80) && failed++ < failures ? Promise.reject(new Error('GitHub answered 502')) : answer(path)));
+  const rows = measure(target, get).then(({ length }) => length, String);
+  await vi.runAllTimersAsync();
+  vi.useRealTimers();
+  expect(await rows).toEqual(typeof result === 'number' ? result : expect.stringContaining(result));
+  expect(get.mock.calls.filter(([path]) => path === jobsPath(80))).toHaveLength(tries);
+});
+
 test('a list of jobs may take two pages', async () => {
   const page = (...list: ReturnType<typeof job>[]) => JSON.stringify({ total_count: 2, jobs: list });
   const [row] = await measure(target, github({

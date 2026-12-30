@@ -2,7 +2,7 @@
 
 **A green check says nothing failed. It does not say anything ran.** `ci-trust` is a GitHub Action and a command-line tool that tells you whether a CI result is evidence.
 
-> **Status: early.** Nothing is published, and the limits for "far fewer tests" and "far too fast" are guesses until they are measured on real runs. The design and build order are in [PLAN.md](PLAN.md).
+> **Status: early.** Nothing is published, and the limit for "far fewer tests" is a guess until it is measured on real runs. The design and build order are in [PLAN.md](PLAN.md).
 
 ## In a workflow
 
@@ -84,6 +84,24 @@ No sign that this green result is an accident. It does not protect against someo
 - A test report that is missing, empty or all skipped.
 
 Later: telling a flaky failure from a real bug by rerunning it, and checking a proposed fix by breaking the code on purpose.
+
+## How often it is wrong
+
+Measured on 2026-12-29 on the 50 newest green runs of [20 well-known public repos](measure/targets.ts), one test job each. The repos were picked by hand, so other repos may differ. The rules that need a test report, and the part of "hidden failure" that reads one, are not measured yet.
+
+| Rule | Runs it could judge | Alerts | Real problems among them |
+|---|---|---|---|
+| Skipped job | 923 | 3 | 0 |
+| Far too fast | 920 | 5 | 0 |
+| Hidden failure | 100 | 0 | 0 |
+
+- **Every alert was a false alarm:** the tests were left out on purpose. The 3 skipped jobs are one pull request that changed only docs. They took no time, so "far too fast" fires on them as well, which the table leaves out.
+- **The 5 fast runs are from one repo** that reuses cached test results and skips the tests a change does not affect. Expect such alerts if yours does too.
+- **A test command was recognized in only 2 of the 20 repos,** so the hidden-failure row says little, and most of these repos could not get `trusted`.
+- **In 52 other runs the test job was skipped, but GitHub listed it under another name,** and ci-trust says `unknown` there. None looks like an accident: most changed only docs or other files the tests do not cover, and 15 are pull requests in a repo that tests the same commit in its push run. In 25 more, the job ran under another name.
+- **It does not show what ci-trust misses:** nobody knows which of these runs were bad.
+
+[PLAN.md](PLAN.md#5-milestones) has the method and the numbers for each half.
 
 ## Related tools
 
