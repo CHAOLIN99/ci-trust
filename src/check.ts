@@ -1,6 +1,7 @@
 import { jobsNamed, onlyJob, type Job, type RunJobs } from './github/jobs.ts';
 import type { Earlier, LoadedRun } from './github/run.ts';
 import type { Uploads } from './github/uploads.ts';
+import { standsFor } from './job-name.ts';
 import type { Report } from './report/junit.ts';
 import { fewerTests } from './rules/fewer-tests.ts';
 import type { Finding } from './rules/finding.ts';
@@ -72,8 +73,15 @@ function unprovenHistory(earlier: Earlier): string[] {
 
 function unprovenJob(name: string, run: RunJobs): string[] {
   const conclusions = jobsNamed(run, name).map((job) => job.conclusion);
-  if (conclusions.length === 0) return [`required job "${name}" is not in the run`];
+  if (conclusions.length === 0) return [`required job "${name}" is not in the run${skippedInstead(name, run)}`];
   // A skipped job is R1's finding, not a missing input.
   const other = conclusions.filter((conclusion) => conclusion !== 'success' && conclusion !== 'skipped');
   return other.map((conclusion) => `required job "${name}" ${conclusion === null ? 'has not finished' : `concluded ${conclusion}`}`);
+}
+
+function skippedInstead(name: string, run: RunJobs): string {
+  const skipped = run.status === 'read' ? run.jobs.filter((job) => job.conclusion === 'skipped' && standsFor(job.name, name)) : [];
+  if (skipped.length === 0) return '';
+  const names = new Set(skipped.map((job) => JSON.stringify(job.name)));
+  return `, but it may be listed as skipped under another name: ${[...names].join(', ')}`;
 }

@@ -42,7 +42,7 @@ jobs:
 
 **ci-trust does not replace your required checks.** A test job that failed or was cancelled gives `unknown`, so the ci-trust job stays green. Keep the test job, and the jobs in `require`, as required checks too.
 
-`suspicious` fails the job. `unknown` is a warning: it needs 5 successful runs on the default branch to compare with, and failing those would mean never getting them. The reasons are on the run's summary page. `require` lists other jobs that must have passed for `trusted`, one per line; put them in `needs:` too. Look at the first summary: "is not in the run" means that a job name is wrong, and then a skipped job goes unnoticed. If it could read the report and found nothing suspicious, the Action also uploads a small file that holds the number of tests.
+`suspicious` fails the job. `unknown` is a warning: it needs 5 successful runs on the default branch to compare with, and failing those would mean never getting them. The reasons are on the run's summary page. `require` lists other jobs that must have passed for `trusted`, one per line; put them in `needs:` too. Look at the first summary: "is not in the run" means that a job name is wrong, and then a skipped job goes unnoticed. If the summary adds that it may be listed as skipped under another name, the name can be right: GitHub lists a skipped matrix or called workflow under a shorter name. That is `unknown`, not `suspicious`. If it could read the report and found nothing suspicious, the Action also uploads a small file that holds the number of tests.
 
 ### After removing tests on purpose
 

@@ -107,6 +107,11 @@ test('text output lists the findings and what was not proven', async () => {
 
 test.each([
   ['the test job is not in the run', jobs(['build', 'success']), `required job "test" is not in the run\n${NO_TIME}`],
+  [
+    'only skipped jobs that can stand for the test job are named, once each',
+    jobs(['${{ matrix.n }}', 'skipped'], ['${{ matrix.n }}', 'skipped'], ['tes${{ a }}', 'skipped'], ['lint', 'skipped'], ['t${{ a }}', 'success']),
+    `required job "test" is not in the run, but it may be listed as skipped under another name: "\${{ matrix.n }}", "tes\${{ a }}"\n${NO_TIME}`,
+  ],
   ['a job has not finished', jobs(['test', null]), `required job "test" has not finished\n${NO_TIME}`],
   ['one of two jobs with the name failed', jobs(['test', 'success'], ['test', 'failure']), `required job "test" concluded failure\n${NO_TIME}`],
   ['two jobs have the name', jobs(['test', 'success'], ['test', 'success']), NO_TIME.replace('not proven: ', '')],
