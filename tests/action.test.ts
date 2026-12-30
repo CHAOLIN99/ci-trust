@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
+import { parse } from 'yaml';
 import { action } from '../src/action.ts';
 
 const inputs = (fixture: string) => ({ GITHUB_REPOSITORY: 'me/app', GITHUB_RUN_ID: '200', TEST_JOB: 'test', REPORT: `tests/fixtures/${fixture}/junit.xml` });
@@ -40,6 +41,17 @@ test('the baseline is part of the name of the saved count', async () => {
   const name = async (BASELINE: string) => (await action({ ...inputs('healthy-jest'), BASELINE }, offline)).saved?.name;
   expect(await name('')).toBe('ci-trust-9f86d081-19');
   expect(await name('v2')).toBe('ci-trust-6ad505f2-19');
+});
+
+test('action.yml passes every input on, under a name the code reads', () => {
+  const { inputs: declared, runs } = parse(readFileSync('action.yml', 'utf8')) as { inputs: object; runs: { steps: [{ env: Record<string, string> }] } };
+  const env = Object.entries(runs.steps[0].env);
+  const code = readFileSync('src/action.ts', 'utf8') + readFileSync('src/action-main.ts', 'utf8');
+  for (const input of Object.keys(declared)) {
+    const names = env.filter(([, value]) => value === `\${{ inputs.${input} }}`).map(([name]) => name);
+    expect(names, input).toEqual([input === 'token' ? 'GITHUB_TOKEN' : input.replace('-', '_').toUpperCase()]);
+    expect(code).toContain(String(names[0]));
+  }
 });
 
 test.each(['REPORT', 'TEST_JOB'])('fails when the input %s is empty', async (name) => {
