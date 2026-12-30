@@ -17,9 +17,11 @@ export function fits(template: string, name: string): boolean {
 }
 
 /**
- * Whether the skipped job `listed` can stand for the job `name`. GitHub lists a skipped matrix or called workflow
- * once, without what it adds when they run, `test (3.12)` and `test / unit`, and with expressions not filled in.
+ * Whether GitHub may show the job `listed` as `name`. It adds the matrix values, `test (3.12)`, and the job of a called
+ * workflow, `test / unit`. It lists a skipped job once without them, and with expressions not filled in.
  */
-export function standsFor(listed: string, name: string): boolean {
-  return [listed, `${listed} (\${{}})`, `${listed} / \${{}}`, `${listed} (\${{}}) / \${{}}`].some((template) => fits(template, name));
+export function standsFor(listed: string, name: string, mayHaveMatrix = true, mayCallWorkflow = true): boolean {
+  const own = mayHaveMatrix ? [listed, `${listed} (\${{}})`] : [listed];
+  const called = mayCallWorkflow ? own.map((template) => `${template} / \${{}}`) : [];
+  return [...own, ...called].some((template) => fits(template, name));
 }
