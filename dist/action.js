@@ -52,6 +52,34 @@ function isJob(job) {
 	const conclusion = field(job, "conclusion");
 	return typeof field(job, "name") === "string" && (conclusion === null || typeof conclusion === "string");
 }
+// src/job-name.ts
+const EXPRESSION = /\$\{\{(?:'[^']*'|[^'])*?\}\}/;
+/** Whether `name` can come from `template`, where an expression stands for any text. */
+function fits(template, name) {
+	const [first = "", ...rest] = template.split(EXPRESSION);
+	const last = rest.pop();
+	if (last === void 0) return name === first;
+	if (!name.startsWith(first)) return false;
+	let end = first.length;
+	for (const text of rest) {
+		const found = name.indexOf(text, end);
+		if (found < 0) return false;
+		end = found + text.length;
+	}
+	return name.endsWith(last) && name.length - last.length >= end;
+}
+/**
+* Whether the skipped job `listed` can stand for the job `name`. GitHub lists a skipped matrix or called workflow
+* once, without what it adds when they run, `test (3.12)` and `test / unit`, and with expressions not filled in.
+*/
+function standsFor(listed, name) {
+	return [
+		listed,
+		`${listed} (\${{}})`,
+		`${listed} / \${{}}`,
+		`${listed} (\${{}}) / \${{}}`
+	].some((template) => fits(template, name));
+}
 /** The median, or undefined when there is not enough history. */
 function usual(numbers) {
 	if (numbers.length < 5) return void 0;
@@ -265,8 +293,13 @@ function unprovenHistory(earlier) {
 }
 function unprovenJob(name, run) {
 	const conclusions = jobsNamed(run, name).map((job) => job.conclusion);
-	if (conclusions.length === 0) return [`required job "${name}" is not in the run`];
+	if (conclusions.length === 0) return [`required job "${name}" is not in the run${skippedInstead(name, run)}`];
 	return conclusions.filter((conclusion) => conclusion !== "success" && conclusion !== "skipped").map((conclusion) => `required job "${name}" ${conclusion === null ? "has not finished" : `concluded ${conclusion}`}`);
+}
+function skippedInstead(name, run) {
+	const skipped = run.status === "read" ? run.jobs.filter((job) => job.conclusion === "skipped" && standsFor(job.name, name)) : [];
+	if (skipped.length === 0) return "";
+	return `, but it may be listed as skipped under another name: ${[...new Set(skipped.map((job) => JSON.stringify(job.name)))].join(", ")}`;
 }
 // node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/nodes/identity.js
 var require_identity = /* @__PURE__ */ __commonJSMin(((exports) => {
