@@ -24,7 +24,7 @@ export interface Result {
   unproven: string[];
 }
 
-export function check(testJob: string, otherJobs: string[], { run, steps, earlier, uploads, report }: Evidence): Result {
+export function check(testJob: string, otherJobs: string[], { run, steps, earlier, uploads, report }: Evidence, testCommand?: string): Result {
   const required = [...new Set([testJob, ...otherJobs])];
   const testJobs = jobsNamed(run, testJob);
   const passed = testJobs.length > 0 && testJobs.every((job) => job.conclusion === 'success');
@@ -33,7 +33,7 @@ export function check(testJob: string, otherJobs: string[], { run, steps, earlie
 
   const findings = [
     skippedJob(required, run),
-    hiddenFailure(conclusion, steps, report),
+    hiddenFailure(conclusion, steps, report, testCommand),
     fewerTests(report, earlier),
     tooFast(timed, earlier),
     nothingRan(report),
@@ -41,7 +41,7 @@ export function check(testJob: string, otherJobs: string[], { run, steps, earlie
   ].filter((finding) => finding !== undefined);
   const unproven = [
     ...(run.status === 'read' ? required.flatMap((name) => unprovenJob(name, run)) : [`job list: ${run.reason}`]),
-    ...(steps.status === 'read' ? unprovenCommands(steps.steps) : [steps.reason]).map((reason) => `workflow file: ${reason}`),
+    ...(steps.status === 'read' ? unprovenCommands(steps.steps, testCommand) : [steps.reason]).map((reason) => `workflow file: ${reason}`),
     ...(timed?.seconds === undefined ? ['job time: the run does not have exactly one finished test job'] : []),
     ...unprovenHistory(earlier),
     ...unprovenReport(report, timed, uploads).map((reason) => `report: ${reason}`),

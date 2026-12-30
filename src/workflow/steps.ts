@@ -1,5 +1,6 @@
 import { parse } from 'yaml';
 import { field } from '../field.ts';
+import { fits } from '../job-name.ts';
 
 export interface Step {
   name: string;
@@ -28,15 +29,21 @@ export function readSteps(workflow: string, jobName: string): JobSteps {
   return { status: 'read', steps: steps.flatMap(toStep) };
 }
 
-// GitHub shows a job by its `name:`, or else its id, and adds the matrix values: `test (3.12)`.
+// GitHub shows a job by its `name:`, or else its id, and adds the matrix values, `test (3.12)`, and the job of a
+// called workflow, `test / unit`. Every job that could be meant must count, even one without steps here, or a wrong
+// one could seem to be the only match.
 function stepsIfShownAs(jobName: string, id: string, job: unknown): unknown[] {
   const name = field(job, 'name') ?? id;
-  // A name that cannot be compared, such as one with an expression, counts as a match without steps.
-  if (typeof name !== 'string') return [undefined];
-  const expression = name.indexOf('${{');
-  if (expression >= 0) return jobName.startsWith(name.slice(0, expression)) ? [undefined] : [];
-  const hasMatrix = field(field(job, 'strategy'), 'matrix') !== undefined;
-  return jobName === name || (hasMatrix && jobName.startsWith(`${name} (`)) ? [field(job, 'steps')] : [];
+  // A name that cannot be compared counts as a match without steps.
+  if (typeof name !== 'string' || name === '') return [undefined];
+  const strategy = field(job, 'strategy');
+  // As an expression, it may hold a matrix.
+  const mayHaveMatrix = typeof strategy === 'string' || field(strategy, 'matrix') !== undefined;
+  const own = mayHaveMatrix ? [name, `${name} (\${{}})`] : [name];
+  const called = field(job, 'uses') === undefined ? [] : own.map((template) => `${template} / \${{}}`);
+  // A long name may be cut off, and then any job could be meant.
+  const mayBeShown = jobName.endsWith('...') || [...own, ...called].some((template) => fits(template, jobName));
+  return mayBeShown ? [field(job, 'steps')] : [];
 }
 
 function toStep(step: unknown): Step[] {

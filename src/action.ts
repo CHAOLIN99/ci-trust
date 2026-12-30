@@ -20,11 +20,11 @@ const NOTES = {
 };
 
 export async function action(env: NodeJS.ProcessEnv, get: Get): Promise<Outcome> {
-  const { GITHUB_REPOSITORY: repo = '', GITHUB_RUN_ID: run = '', REPORT: report, TEST_JOB: testJob, REQUIRE = '', BASELINE: baseline = '' } = env;
+  const { GITHUB_REPOSITORY: repo = '', GITHUB_RUN_ID: run = '', REPORT: report, TEST_JOB: testJob, TEST_COMMAND: testCommand, REQUIRE = '', BASELINE: baseline = '' } = env;
   if (!report || !testJob) return failure('the inputs "report" and "test-job" are required');
 
   const require = REQUIRE.split('\n').map((name) => name.trim()).filter((name) => name !== '');
-  const { result, executed } = await judge({ repo, run, report, testJob, require, baseline }, get);
+  const { result, executed } = await judge({ repo, run, report, testJob, testCommand, require, baseline }, get);
   const text = toText(result);
   const { verdict } = result;
   const level = { trusted: 'notice', suspicious: 'error', unknown: 'warning' }[verdict];

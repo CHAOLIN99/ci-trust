@@ -190,3 +190,44 @@ test('a custom script, or a step that may not have run, does not show that the t
   expect(unprovenCommands([command('npm test', { conditional: true }), command('./ci.sh')])).toEqual([reason]);
   expect(unprovenCommands([command('npm test', { conditional: true }), command('npm test')])).toEqual([]);
 });
+
+test.each([
+  ['make ci', 'make ci'],
+  ['make ci', 'npm ci && CI=1 make  ci -j2'],
+  [' make  ci ', 'make ci'],
+  ['tox', 'uv run tox run -e py'],
+  ['uvx --with tox-uv tox', 'CI=1 uvx --with tox-uv tox run'],
+  ['timeout 600 make ci', 'timeout 600 make ci'],
+  ['scripts/test', '"scripts/test"'],
+  ['sudo -E make ci', 'sudo -E make ci'],
+])('with the test command %j, %j counts', (testCommand, run) => {
+  expect(unprovenCommands([command(run)], testCommand)).toEqual([]);
+  expect(hiddenFailure('success', step(`${run} || true`), missing, testCommand)?.rule).toBe('R2');
+  expect(hiddenFailure('success', step(run, { continueOnError: true }), missing, testCommand)?.rule).toBe('R2');
+});
+
+test.each([
+  ['make ci', 'make cid'],
+  ['make ci', 'make'],
+  ['make ci', 'make lint ci'],
+  ['make ci', 'echo make ci'],
+  ['make ci', 'echo "make ci"'],
+  ['tox', 'pip install tox'],
+  ['tox', 'uvx --with tox ruff check .'],
+  ['make ci', 'sudo -E make ci'],
+  ['scripts/test', 'uv run --frozen mypy scripts/test'],
+  ['600', 'timeout 600 ls'],
+  [' ', 'make ci'],
+  [' ', '&& make ci'],
+])('with the test command %j, %j does not count', (testCommand, run) => {
+  expect(unprovenCommands([command(run)], testCommand)).toHaveLength(1);
+  expect(hiddenFailure('success', step(run, { continueOnError: true }), missing, testCommand)).toBeUndefined();
+});
+
+test('the test command is held to the same limits, next to the known ones', () => {
+  const hidden = 'test step "Test" could pass although its test command failed';
+  for (const run of ['make ci | tee log', 'make ci\necho done', 'if make ci; then echo ok; fi\nnpm test']) {
+    expect(unprovenCommands([command('npm test'), command(run)], 'make ci'), run).toEqual([hidden]);
+  }
+  expect(unprovenCommands([command('npm test')], 'make ci')).toEqual([]);
+});

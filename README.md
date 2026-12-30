@@ -57,6 +57,19 @@ A run with over 30% fewer tests than usual, or one that takes under a quarter of
 
 Runs are compared only with runs that have the same text, so this starts a new history: `unknown` until 5 runs on the default branch have passed. Keep the text until the next such change: without it, the runs from before count again. Review a change of `baseline` with care, because tests lost by accident in the same PR go unnoticed.
 
+### If your tests run through another command
+
+Such as `make ci`, `tox` or `./scripts/test`. Name it, or the answer stays `unknown`:
+
+```yaml
+        with:
+          test-job: test
+          report: junit.xml
+          test-command: make ci
+```
+
+A command that starts with exactly these words, or has them after a launcher such as `uv run`, then counts as running the tests. If a flag or `timeout` comes before them, name the whole command, such as `uvx --with tox-uv tox`. Give enough words to leave out other uses: `tox` also matches `tox --notest`, which runs nothing. ci-trust takes your word for it.
+
 ## On the command line
 
 From a clone, with Node 24 and `pnpm install`:
@@ -65,7 +78,7 @@ From a clone, with Node 24 and `pnpm install`:
 node src/main.ts check --repo owner/name --run 123456 --report junit.xml --test-job test
 ```
 
-Add `--baseline <label>` if the workflow sets one. It prints `trusted` (exit code 0), `suspicious` (1) or `unknown` (2), with the reasons. Set `GH_TOKEN` for private repos, and for more than two checks an hour: each one makes about 26 requests, and GitHub allows 60 an hour without a token.
+Add `--baseline <label>` or `--test-command <command>` if the workflow sets one. It prints `trusted` (exit code 0), `suspicious` (1) or `unknown` (2), with the reasons. Set `GH_TOKEN` for private repos, and for more than two checks an hour: each one makes about 26 requests, and GitHub allows 60 an hour without a token.
 
 ## What `trusted` means
 
@@ -74,7 +87,7 @@ No sign that this green result is an accident. It does not protect against someo
 - Every required job passed, and there is enough history to compare with.
 - The run uploaded this exact report while the test job ran. Upload it unzipped (`archive: false`): GitHub lists the SHA-256 of the uploaded file, and a zip has another one.
 - Every test suite in the report has a time at which the test job ran, so an old report from a cache does not count.
-- A step without an `if:` runs pytest, Vitest, Jest or a package manager's test script directly, as the last thing the step does. After `./ci.sh`, `npm test | tee log` or another command on the next line, the answer is `unknown`. It does not check that this command wrote the report; [PLAN.md](PLAN.md#3-rules) lists the known gaps.
+- A step without an `if:` runs pytest, Vitest, Jest or a package manager's test script directly, as the last thing the step does. Or it runs the command you named in [`test-command`](#if-your-tests-run-through-another-command). After `./ci.sh`, `npm test | tee log` or another command on the next line, the answer is `unknown`. It does not check that this command wrote the report; [PLAN.md](PLAN.md#3-rules) lists the known gaps.
 
 ## What it catches
 
@@ -97,7 +110,7 @@ Measured on 2026-12-29 on the 50 newest green runs of [20 well-known public repo
 
 - **Every alert was a false alarm:** the tests were left out on purpose. The 3 skipped jobs are one pull request that changed only docs. They took no time, so "far too fast" fires on them as well, which the table leaves out.
 - **The 5 fast runs are from one repo** that reuses cached test results and skips the tests a change does not affect. Expect such alerts if yours does too.
-- **A test command was recognized in only 2 of the 20 repos,** so the hidden-failure row says little, and most of these repos could not get `trusted`.
+- **A test command was recognized in only 2 of the 20 repos,** so the hidden-failure row says little, and most of these repos could not get `trusted`. ci-trust has learned to read more job names since, which makes it 5 of 20, or 12 if their owners set `test-command`. The row was not measured again.
 - **In 52 other runs the test job was skipped, but GitHub listed it under another name,** and ci-trust says `unknown` there. None looks like an accident: most changed only docs or other files the tests do not cover, and 15 are pull requests in a repo that tests the same commit in its push run. In 25 more, the job ran under another name.
 - **It does not show what ci-trust misses:** nobody knows which of these runs were bad.
 
