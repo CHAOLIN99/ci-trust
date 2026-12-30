@@ -96,7 +96,7 @@ function runsTests(statement: string, testCommand: string): boolean {
 // Only launchers may come before the named command. After a flag nothing tells its value from the command, so
 // `uvx --with tox ruff` must not count as `tox`; the owner can name the whole command instead.
 function isNamed(words: string[], named: string[]): boolean {
-  const last = words.findIndex((word) => word.startsWith('-') || TAKES_VALUE.has(word) || !isPrefix(word));
+  const last = words.findIndex((word) => mayTakeValue(word) || !isPrefix(word));
   return named.length > 0 && words.slice(0, last + 1).some((_, start) => named.every((word, index) => word === words[start + index]));
 }
 
@@ -109,7 +109,7 @@ function isTestCommand(words: string[]): boolean {
     packageManager ||= PACKAGE_MANAGERS.has(word);
     if (!maybeValue && !isPrefix(word)) return false;
     // The word after a flag may be its value, as in `pnpm --filter web test`.
-    maybeValue = word.startsWith('-') || TAKES_VALUE.has(word);
+    maybeValue = mayTakeValue(word);
   }
   return false;
 }
@@ -124,5 +124,9 @@ function unquoted(command: string): string {
 }
 
 function isPrefix(word: string): boolean {
-  return word.startsWith('-') || /^\w+=/.test(word) || PYTHON.test(word) || LAUNCHERS.has(word) || TAKES_VALUE.has(word);
+  return mayTakeValue(word) || /^\w+=/.test(word) || PYTHON.test(word) || LAUNCHERS.has(word);
+}
+
+function mayTakeValue(word: string): boolean {
+  return word.startsWith('-') || TAKES_VALUE.has(word);
 }

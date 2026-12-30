@@ -69,16 +69,13 @@ function fits(template, name) {
 	return name.endsWith(last) && name.length - last.length >= end;
 }
 /**
-* Whether the skipped job `listed` can stand for the job `name`. GitHub lists a skipped matrix or called workflow
-* once, without what it adds when they run, `test (3.12)` and `test / unit`, and with expressions not filled in.
+* Whether GitHub may show the job `listed` as `name`. It adds the matrix values, `test (3.12)`, and the job of a called
+* workflow, `test / unit`. It lists a skipped job once without them, and with expressions not filled in.
 */
-function standsFor(listed, name) {
-	return [
-		listed,
-		`${listed} (\${{}})`,
-		`${listed} / \${{}}`,
-		`${listed} (\${{}}) / \${{}}`
-	].some((template) => fits(template, name));
+function standsFor(listed, name, mayHaveMatrix = true, mayCallWorkflow = true) {
+	const own = mayHaveMatrix ? [listed, `${listed} (\${{}})`] : [listed];
+	const called = mayCallWorkflow ? own.map((template) => `${template} / \${{}}`) : [];
+	return [...own, ...called].some((template) => fits(template, name));
 }
 /** The median, or undefined when there is not enough history. */
 function usual(numbers) {
@@ -191,7 +188,7 @@ function runsTests(statement, testCommand) {
 	return statement.split(/&&|[|()]/).map((command) => wordsOf(unquoted(command))).some((words) => isNamed(words, named) || isTestCommand(words));
 }
 function isNamed(words, named) {
-	const last = words.findIndex((word) => word.startsWith("-") || TAKES_VALUE.has(word) || !isPrefix(word));
+	const last = words.findIndex((word) => mayTakeValue(word) || !isPrefix(word));
 	return named.length > 0 && words.slice(0, last + 1).some((_, start) => named.every((word, index) => word === words[start + index]));
 }
 function isTestCommand(words) {
@@ -201,7 +198,7 @@ function isTestCommand(words) {
 		if (RUNNER.test(word) || packageManager && TEST_SCRIPT.test(word)) return true;
 		packageManager ||= PACKAGE_MANAGERS.has(word);
 		if (!maybeValue && !isPrefix(word)) return false;
-		maybeValue = word.startsWith("-") || TAKES_VALUE.has(word);
+		maybeValue = mayTakeValue(word);
 	}
 	return false;
 }
@@ -212,7 +209,10 @@ function unquoted(command) {
 	return command.replaceAll(/"(?:\\.|[^"\\])*"|'[^']*'/g, (text) => /[\s#;]/.test(text) ? "text" : text.slice(1, -1));
 }
 function isPrefix(word) {
-	return word.startsWith("-") || /^\w+=/.test(word) || PYTHON.test(word) || LAUNCHERS.has(word) || TAKES_VALUE.has(word);
+	return mayTakeValue(word) || /^\w+=/.test(word) || PYTHON.test(word) || LAUNCHERS.has(word);
+}
+function mayTakeValue(word) {
+	return word.startsWith("-") || TAKES_VALUE.has(word);
 }
 // src/rules/no-report.ts
 function noReport(jobConclusion, report) {
@@ -6915,9 +6915,8 @@ function stepsIfShownAs(jobName, id, job) {
 	const name = field(job, "name") ?? id;
 	if (typeof name !== "string" || name === "") return [void 0];
 	const strategy = field(job, "strategy");
-	const own = typeof strategy === "string" || field(strategy, "matrix") !== void 0 ? [name, `${name} (\${{}})`] : [name];
-	const called = field(job, "uses") === void 0 ? [] : own.map((template) => `${template} / \${{}}`);
-	return jobName.endsWith("...") || [...own, ...called].some((template) => fits(template, jobName)) ? [field(job, "steps")] : [];
+	const mayHaveMatrix = typeof strategy === "string" || field(strategy, "matrix") !== void 0;
+	return jobName.endsWith("...") || standsFor(name, jobName, mayHaveMatrix, field(job, "uses") !== void 0) ? [field(job, "steps")] : [];
 }
 function toStep(step) {
 	const run = field(step, "run");

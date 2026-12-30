@@ -1,6 +1,6 @@
 import { parse } from 'yaml';
 import { field } from '../field.ts';
-import { fits } from '../job-name.ts';
+import { standsFor } from '../job-name.ts';
 
 export interface Step {
   name: string;
@@ -29,9 +29,8 @@ export function readSteps(workflow: string, jobName: string): JobSteps {
   return { status: 'read', steps: steps.flatMap(toStep) };
 }
 
-// GitHub shows a job by its `name:`, or else its id, and adds the matrix values, `test (3.12)`, and the job of a
-// called workflow, `test / unit`. Every job that could be meant must count, even one without steps here, or a wrong
-// one could seem to be the only match.
+// GitHub shows a job by its `name:`, or else its id. Every job that could be meant must count, even one without steps
+// here, or a wrong one could seem to be the only match.
 function stepsIfShownAs(jobName: string, id: string, job: unknown): unknown[] {
   const name = field(job, 'name') ?? id;
   // A name that cannot be compared counts as a match without steps.
@@ -39,10 +38,8 @@ function stepsIfShownAs(jobName: string, id: string, job: unknown): unknown[] {
   const strategy = field(job, 'strategy');
   // As an expression, it may hold a matrix.
   const mayHaveMatrix = typeof strategy === 'string' || field(strategy, 'matrix') !== undefined;
-  const own = mayHaveMatrix ? [name, `${name} (\${{}})`] : [name];
-  const called = field(job, 'uses') === undefined ? [] : own.map((template) => `${template} / \${{}}`);
   // A long name may be cut off, and then any job could be meant.
-  const mayBeShown = jobName.endsWith('...') || [...own, ...called].some((template) => fits(template, jobName));
+  const mayBeShown = jobName.endsWith('...') || standsFor(name, jobName, mayHaveMatrix, field(job, 'uses') !== undefined);
   return mayBeShown ? [field(job, 'steps')] : [];
 }
 
