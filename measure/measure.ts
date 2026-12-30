@@ -83,7 +83,7 @@ function reader(get: Get): { read: Get; failures: string[] } {
   const read = (path: string) => {
     // Only R3 and `trusted` need the uploads, and neither is measured.
     if (path.includes('/artifacts?')) return Promise.resolve('{"total_count":0,"artifacts":[]}');
-    const answer = answers.get(path) ?? get(path).then((body) => complete(path, body)).catch((error: unknown) => {
+    const answer = answers.get(path) ?? patient(get, path).then((body) => complete(path, body)).catch((error: unknown) => {
       // A workflow file can be gone, for example with the fork it came from.
       if (!(path.includes('/contents/') && String(error).includes('answered 404'))) failures.push(String(error));
       throw error;
@@ -92,6 +92,18 @@ function reader(get: Get): { read: Get; failures: string[] } {
     return answer;
   };
   return { read, failures };
+}
+
+/** GitHub can answer 502 while it puts together a long list from an old run, and have it ready a moment later. */
+async function patient(get: Get, path: string): Promise<string> {
+  for (let seconds = 1; ; seconds *= 4) {
+    try {
+      return await get(path);
+    } catch (error) {
+      if (seconds > 16 || !/answered 5\d\d/.test(String(error))) throw error;
+      await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+    }
+  }
 }
 
 /** ci-trust answers "not enough history" after a short list, but here it would be counted as a fact about the repo. */
