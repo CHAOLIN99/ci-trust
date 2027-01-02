@@ -1,6 +1,6 @@
 # Plan: ci-trust
 
-Written 2026-12-25. Status: M3 done, M4 in progress. A changed decision updates this file in the same PR.
+Written 2026-12-25. Status: M4 done, v0.1.0 released; M5 is not decided. A changed decision updates this file in the same PR.
 
 ## 1. Goal
 
@@ -135,7 +135,7 @@ Method for R3, R5, R6 and the part of R2 that reads the report, written before t
 - [x] Measure R2 again, on the repos it can judge since then.
 - [x] R3, R5 and R6 need test reports, which most repos do not keep. Measure them on public repos that upload JUnit files, and publish how few that was.
 - [x] Give the owner a way to accept a lower test count: the `baseline` label (section 3). Failed runs never join the history, so without it R3 stays red after a deliberate cut of more than 30% of the tests, and R4 after a big speed-up.
-- [ ] Release v0.1.0 with that result in the README.
+- [x] Release v0.1.0 with that result in the README, as a tag and a GitHub release. Not on npm or the GitHub Marketplace.
 
 Result for R1, R2 and R4, run on 2026-12-29, 500 runs per half. The agent proposed the labels and the owner confirmed them. No alert was *real*.
 

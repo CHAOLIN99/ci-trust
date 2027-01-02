@@ -2,7 +2,7 @@
 
 **A green check says nothing failed. It does not say anything ran.** `ci-trust` is a GitHub Action and a command-line tool that tells you whether a CI result is evidence.
 
-> **Status: early.** Nothing is published yet, and ci-trust has been measured on few repos only. The design and build order are in [PLAN.md](PLAN.md).
+> **Status: early.** v0.1.0 is the first release, and ci-trust has been [measured](#how-often-it-is-wrong) on few repos only. The design and build order are in [PLAN.md](PLAN.md).
 
 ## In a workflow
 
@@ -34,7 +34,7 @@ jobs:
         with:
           pattern: junit.xml # unlike `name`, does not fail when the report is missing
           merge-multiple: true
-      - uses: CHAOLIN99/ci-trust@main # nothing is released yet; pin a commit
+      - uses: CHAOLIN99/ci-trust@v0.1.0
         with:
           test-job: test
           report: junit.xml
@@ -72,7 +72,7 @@ A command that starts with exactly these words, or has them after a launcher suc
 
 ## On the command line
 
-From a clone, with Node 24 and `pnpm install`:
+There is no npm package. From a clone, with Node 24 and `pnpm install`:
 
 ```bash
 node src/main.ts check --repo owner/name --run 123456 --report junit.xml --test-job test
