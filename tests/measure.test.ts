@@ -210,8 +210,8 @@ test.each([
   ['a list of uploads with a gap', { [uploadsPath(80)]: '{"total_count":1,"artifacts":[]}' }, 'run/80 was not read in full: Error: incomplete answer for'],
   ['missing uploads of an earlier run', { [uploadsPath(3)]: 'GitHub answered 403 for uploads' }, 'run/100 was not read in full: Error: GitHub answered 403'],
   ['a list of jobs that is an error', { [jobsPath(80)]: '{}' }, 'run/80 was not read in full: Error: incomplete answer for'],
-  ['a job without a name', { [jobsPath(80)]: '{"total_count":1,"jobs":[{}]}' }, 'run/80 was not read in full'],
-  ['a repo without a default branch', { '/repos/me/app': '{}' }, 'run/100 was not read in full'],
+  ['a job without a name', { [jobsPath(80)]: '{"total_count":1,"jobs":[{}]}' }, 'run/80 was not read in full: not a list of jobs or runs'],
+  ['a repo without a default branch', { '/repos/me/app': '{}' }, 'run/100 was not read in full: not a list of jobs or runs'],
   ['a short list of runs', { [LIST]: '{}' }, 'GitHub did not list 50 green runs'],
 ])('with reports, stops at %s instead of recording a gap', async (_, changes, message) => {
   await expect(measured({}, changes).rows).rejects.toThrow(message);
