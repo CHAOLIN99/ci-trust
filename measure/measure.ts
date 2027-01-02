@@ -40,7 +40,7 @@ export async function measure({ repo, workflow, job }: Target, get: Get): Promis
     const { run, steps, earlier } = await loadRun(read, repo, String(field(listed, 'id')), job, '');
     // Left in, a gap would look like a repo that ci-trust cannot read.
     if (failures.length > 0 || run.status !== 'read' || earlier.status !== 'read') {
-      throw new Error(`${repo}: ${String(field(listed, 'html_url'))} was not read in full: ${failures.join('; ') || 'not a list of jobs or runs'}`);
+      throw unread(repo, listed, failures);
     }
 
     const testJob = onlyJob(run, job);
@@ -70,6 +70,10 @@ export async function newestRuns(get: Get, repo: string, workflow: string): Prom
   // GitHub sometimes leaves runs out of a filtered list.
   if (!Array.isArray(runs) || runs.length !== RUNS) throw new Error(`${repo}: GitHub did not list ${String(RUNS)} green runs; try again`);
   return runs as unknown[];
+}
+
+export function unread(repo: string, listed: unknown, failures: string[]): Error {
+  return new Error(`${repo}: ${String(field(listed, 'html_url'))} was not read in full: ${failures.join('; ') || 'not a list of jobs or runs'}`);
 }
 
 /** With the attempt, because a later rerun changes what the plain link shows. */

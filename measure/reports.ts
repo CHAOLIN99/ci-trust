@@ -9,7 +9,7 @@ import { hiddenFailure } from '../src/rules/hidden-failure.ts';
 import { noReport } from '../src/rules/no-report.ts';
 import { nothingRan } from '../src/rules/nothing-ran.ts';
 import { usual } from '../src/rules/usual.ts';
-import { newestRuns, reader, runLink } from './measure.ts';
+import { newestRuns, reader, runLink, unread } from './measure.ts';
 import type { ReportTarget } from './targets.ts';
 
 /** Downloads a zip from GitHub's API and reads one file in it as a JUnit report. */
@@ -55,7 +55,7 @@ export async function measureReports({ repo, workflow, job, artifact, file }: Re
     const { run, earlier } = await loadRun(read, repo, id, job, '');
     const report = reports.get(id);
     if (failures.length > 0 || run.status !== 'read' || earlier.status !== 'read' || report === undefined) {
-      throw new Error(`${repo}: ${String(field(listed, 'html_url'))} was not read in full: ${failures.join('; ')}`);
+      throw unread(repo, listed, failures);
     }
 
     const testJobs = jobsNamed(run, job);
