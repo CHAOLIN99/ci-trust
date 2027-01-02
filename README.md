@@ -2,7 +2,7 @@
 
 **A green check says nothing failed. It does not say anything ran.** `ci-trust` is a GitHub Action and a command-line tool that tells you whether a CI result is evidence.
 
-> **Status: early.** Nothing is published, and the limit for "far fewer tests" is a guess until it is measured on real runs. The design and build order are in [PLAN.md](PLAN.md).
+> **Status: early.** Nothing is published yet, and ci-trust has been measured on few repos only. The design and build order are in [PLAN.md](PLAN.md).
 
 ## In a workflow
 
@@ -100,18 +100,25 @@ Later: telling a flaky failure from a real bug by rerunning it, and checking a p
 
 ## How often it is wrong
 
-Measured on 2026-12-29 on the 50 newest green runs of [20 well-known public repos](measure/targets.ts), one test job each. The repos were picked by hand, so other repos may differ. The rules that need a test report, and the part of "hidden failure" that reads one, are not measured yet.
+Measured on 2026-12-29 on the 50 newest green runs of [20 well-known public repos](measure/targets.ts), one test job each. The repos were picked by hand, so other repos may differ. The rules that need a test report were measured on 2027-01-01 on [12 other repos](measure/targets.ts) in the same way: few public repos keep their reports.
 
 | Rule | Runs it could judge | Alerts | Real problems among them |
 |---|---|---|---|
 | Skipped job | 923 | 3 | 0 |
 | Far too fast | 920 | 5 | 0 |
-| Hidden failure | 100 | 0 | 0 |
+| Hidden failure, in the workflow file | 250 | 0 | 0 |
+| Hidden failure, in the report | 558 | 0 | 0 |
+| Far fewer tests | 506 | 0 | 0 |
+| No test ran | 558 | 0 | 0 |
+| Missing report | 562 | 4 | 0 |
 
 - **Every alert was a false alarm:** the tests were left out on purpose. The 3 skipped jobs are one pull request that changed only docs. They took no time, so "far too fast" fires on them as well, which the table leaves out.
 - **The 5 fast runs are from one repo** that reuses cached test results and skips the tests a change does not affect. Expect such alerts if yours does too.
-- **A test command was recognized in only 2 of the 20 repos,** so the hidden-failure row says little, and most of these repos could not get `trusted`. ci-trust has learned to read more job names since, which makes it 5 of 20, or 12 if their owners set `test-command`. The row was not measured again.
+- **The 4 missing reports were left out on purpose too:** 3 runs reused a cached test result, and 1 skipped its test steps. 8 more alerts are left out of the table, because GitHub had already deleted those old reports.
+- **The agent that built ci-trust labelled these 4 alerts, and the owner has not confirmed that yet.**
+- **A test command was recognized in only 5 of the 20 repos,** so the first hidden-failure row says little, and most of these repos could not get `trusted`. With `test-command` set by their owners it would be 12. That row was measured again on 2027-01-01, after ci-trust had learned to read more job names.
 - **In 52 other runs the test job was skipped, but GitHub listed it under another name,** and ci-trust says `unknown` there. None looks like an accident: most changed only docs or other files the tests do not cover, and 15 are pull requests in a repo that tests the same commit in its push run. In 25 more, the job ran under another name.
+- **One real problem turned up while choosing repos,** so it is not in the table: a job passed although its report listed 12 failed tests, because the test command ended in `| tee`.
 - **It does not show what ci-trust misses:** nobody knows which of these runs were bad.
 
 [PLAN.md](PLAN.md#5-milestones) has the method and the numbers for each half.
