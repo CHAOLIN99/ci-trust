@@ -141,6 +141,8 @@ const LAUNCHERS = /* @__PURE__ */ new Set([
 ]);
 const PYTHON = /(^|\/)python[\d.]*$/;
 const EARLY_EXIT = /\bexit\b(?!\s+[1-9])/;
+const QUOTED = /"(?:\\[^]|[^"\\])*"|'[^']*'/g;
+const NOT_PLAIN = new RegExp(String.raw`\\\r?\n|(?<!\S)#.*|\\["'\\]|${QUOTED.source}`, "g");
 const TAKES_VALUE = /* @__PURE__ */ new Set(["workspace", "timeout"]);
 function hiddenFailure(jobConclusion, job, report, testCommand = "") {
 	const problems = job.status === "read" ? job.steps.flatMap((step) => hiddenBy(step, testCommand)) : [];
@@ -161,15 +163,20 @@ function unprovenCommands(steps, testCommand = "") {
 }
 function failsWithItsTests(step, testCommand) {
 	const statements = unquotedStatements(step);
+	const paired = !/["']/.test(statements.join(" "));
 	const last = statements.pop() ?? "";
 	const plain = !/[|()!`]|(?<!&)&(?!&)/.test(last.replaceAll(/>&\d/g, ""));
-	return step.continueOnError !== void 0 && plain && runsTests(last, testCommand) && !statements.some((statement) => mentionsTests(statement, testCommand) || EARLY_EXIT.test(statement));
+	return step.continueOnError !== void 0 && plain && paired && runsTests(last, testCommand) && !statements.some((statement) => mentionsTests(statement, testCommand) || EARLY_EXIT.test(statement));
 }
 function mentionsTests(statement, testCommand) {
 	return runsTests(statement.replace(/^\s*((then|else|do)\s+)?(if|elif|while|until)\s/, ""), testCommand);
 }
 function unquotedStatements(step) {
-	return statementsOf(step.run.split("\n").map(unquoted).join("\n")).filter((statement) => statement.trim() !== "");
+	return statementsOf(step.run.replaceAll(NOT_PLAIN, (text) => {
+		if (/^\\["'\\]/.test(text)) return "_";
+		if (/^["']/.test(text) && text.includes("\n") && /\|\||\bexit\b/.test(text)) return "\"";
+		return /^["']/.test(text) ? unquoted(text) : "";
+	}).replaceAll(/(\|\|?|&&)\s*\n/g, "$1 ")).filter((statement) => statement.trim() !== "");
 }
 function statementsOf(run) {
 	return run.replaceAll(/\\\r?\n/g, "").split("\n").flatMap((line) => line.replace(/(^|\s)#.*/, "").split(";"));
@@ -206,7 +213,7 @@ function wordsOf(command) {
 	return command.split(/\s+/).filter((word) => word !== "");
 }
 function unquoted(command) {
-	return command.replaceAll(/"(?:\\.|[^"\\])*"|'[^']*'/g, (text) => /[\s#;]/.test(text) ? "text" : text.slice(1, -1));
+	return command.replaceAll(QUOTED, (text) => /[\s#;\\]|^.+["']./.test(text) ? "text" : text.slice(1, -1));
 }
 function isPrefix(word) {
 	return mayTakeValue(word) || /^\w+=/.test(word) || PYTHON.test(word) || LAUNCHERS.has(word);
