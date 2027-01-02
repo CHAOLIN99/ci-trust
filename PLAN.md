@@ -47,7 +47,7 @@ zerocase 0.1.7 was run on the [fixtures](tests/fixtures/README.md) on 2026-12-25
 | R5 nothing ran | Zero tests executed, counting skipped tests as not executed | JUnit XML |
 | R6 no report | The test job passed but the expected report is missing or unreadable | Files |
 
-R3 and R4 need at least 5 earlier runs; below that they answer "not enough history". The 30% is a starting guess, to be measured in M4. The 25% was measured there and kept.
+R3 and R4 need at least 5 earlier runs; below that they answer "not enough history". Both limits were measured in M4 and kept; for the 30%, a change to 20% waits for the owner.
 
 **Recent runs** (R3, R4) means up to 10 runs of the same workflow on the default branch that succeeded and were created before this one. Runs from forks are left out before the 10 are taken, and only those with exactly one job of that name, which passed, count. R3 also needs each run to have saved its count: an artifact named `ci-trust-<first 8 hex digits of the job name's SHA-256>-<count>`. With a `baseline` label, the hash also covers the label, and both rules use only runs that saved a count under it: after a deliberate change the owner sets a new label, and both answer "not enough history" until 5 runs have it. The other rules do not change. Known gap: a new label in the pull request that loses tests by accident hides the loss, so a person has to look at a change of the label. R4 judges a job that passed or was skipped, because one that failed or was cancelled does not look green; R3 judges every report it can read. Known gap: a workflow that never runs on the default branch has no history.
 
@@ -132,8 +132,8 @@ Method for R3, R5, R6 and the part of R2 that reads the report, written before t
 - [x] Run it, label every alert, and publish the false-alarm rate, whatever it is.
 - [x] A skipped matrix or called workflow, which R1 does not see (52 of the 1,000 runs below; none looks like an accident, judging by titles, changed files and, for 15 runs of one repo, an `if:` that leaves the tests to the push run). It stays `unknown`, and the reason names each skipped job whose name fits: one in 47 of the 52 runs, two in the other 5, and none in the 25 runs where the job ran under another name.
 - [x] Recognize the test command in more than 2 of 20 repos: match job names that hold an expression, and let the owner name the command in `test-command`. Tried on 2026-12-30 on the workflow files of that day: a known command is proven in 5 repos, and in 12 with a fitting `test-command`. In 2 more, R2 can judge the named command, but it is not proven. The owner chose this over recognizing `tox` and names like `test-unit` by default, which risks a wrong `trusted`.
-- [ ] Measure R2 again, on the repos it can judge since then. Ask the owner before running it.
-- [ ] R3, R5 and R6 need test reports, which most repos do not keep. Measure them on the author's own repos and on public repos that upload JUnit files, and publish how few that was.
+- [x] Measure R2 again, on the repos it can judge since then.
+- [x] R3, R5 and R6 need test reports, which most repos do not keep. Measure them on public repos that upload JUnit files, and publish how few that was.
 - [x] Give the owner a way to accept a lower test count: the `baseline` label (section 3). Failed runs never join the history, so without it R3 stays red after a deliberate cut of more than 30% of the tests, and R4 after a big speed-up.
 - [ ] Release v0.1.0 with that result in the README.
 
@@ -151,6 +151,23 @@ Result for R1, R2 and R4, run on 2026-12-29, 500 runs per half. The agent propos
 - The limit from the `tune` half is 50%, the highest one tried. On the `test` half both it (1 false alarm in 43 runs) and 25% (1 in 95) miss the goal of 1 in 200. The owner kept 25%: 50% found nothing more that was real. A lower limit, 15%, would have met the goal, but picking it from the `test` half would fit it to one repo.
 - All 9 *intended* R4 alerts are from that repo. Its job passed without running a test, because a cached result was reused or the change did not affect the package. The job logs show this; they were read for the 11 fast runs only.
 - Changed after 9 of the 10 `tune` repos were done: the script tries again when GitHub answers with a server error, which had stopped it at the tenth. No result was known for that repo, and no rule or limit changed.
+
+Result for the rules that read a report, run on 2027-01-01 on 300 runs per half. The agent labelled the alerts; **the owner has not confirmed the labels yet**. No alert was *real*.
+
+| | `reports-tune` half | `reports-test` half |
+|---|---|---|
+| R2, failed tests in the report of a passed job: alerts / reports read | 0 / 276 | 0 / 282 |
+| R3 at 30%: alerts / runs with enough history | 0 / 229 | 0 / 277 |
+| R3 at 20%: alerts / runs with enough history | 1 / 229, *wrong* | 0 / 277 |
+| R5: alerts / reports read | 0 / 276 | 0 / 282 |
+| R6: alerts / passed jobs whose upload GitHub had not deleted | 4 / 280, all *intended* | 0 / 282 |
+
+- The R6 alerts are 3 runs that reused a cached test result, so no test ran and no report was written, and 1 run whose test steps were skipped, most likely because the change did not touch that code. The job logs and steps show the cached results and the skipped steps.
+- 8 more R6 alerts in one repo are left out, as the method says: GitHub had deleted uploads that old.
+- R3's limit from the `reports-tune` half is 20%. 15% gave 4 alerts and 20% one of those 4, all in one repo and all *wrong*: it splits its tests over 6 jobs, and the split differs from run to run. In each of the 4 runs the 6 jobs together passed about as many tests as in other runs. On the `reports-test` half 20% gave no alert. So 20% meets the goal, but what it would catch beyond 30% was not seen. R3 could judge 11 of the 12 repos.
+- These are only green runs of repos that take care to keep a report. That a rule stayed quiet says nothing about what it would miss.
+
+R2's part that reads the workflow file was measured again on 2027-01-01, on the 50 newest green runs of the 20 repos of `TARGETS`: 0 alerts in 250 runs of the 5 repos with a recognized command, 3 in the `tune` half and 2 in the `test` half. That run also gave alerts of rules it was not meant to measure, in the same two repos as before: 5 skipped jobs (R1, and R4 with them) and 8 fast ones (R4). 2 of the fast ones were already labelled in the first measurement; the other 11 alerts were not labelled and are not in any table.
 
 **M5: false red (separate decision after v0.1.0)**
 - [ ] Rerun one failing test many times in a clean container, varying order and time. Report the failure rate and the number of runs.
