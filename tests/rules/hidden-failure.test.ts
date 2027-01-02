@@ -145,6 +145,12 @@ test.each([
   '[ -d web ] || exit 1\nnpm test',
   'echo "a;pytest"; npm test\n  ',
   'npm test; # || true',
+  'npm test -- -t "a\n  b"',
+  'server &\nnpm test',
+  `grep '"' "it's" a\nnpm test`,
+  '[ -d web ] &&\n  npm test',
+  "jq '.a |\n  .b' x\nnpm test",
+  "# don't wait\necho \"it's \\\"on\\\"\" it\\'s \\\"on\nnpm test",
 ])('a failing test command fails the step: %j', (run) => {
   expect(unprovenCommands([command('npm ci'), command(run)])).toEqual([]);
 });
@@ -175,6 +181,18 @@ test.each([
   '(\n  npm test\n) || echo failed',
   '(\n  npm test\n) &\nwait',
   't() {\n  npm test\n}\nif t; then echo ok; fi',
+  'npm test -- -t "not slow and \\\n  not net" || echo "failed"',
+  'npm test -- -t "a\n  b" || echo "failed"',
+  '[ -n "$DOCS" ] ||\n  npm test',
+  '[ -n "$DOCS" ] || # only docs\r\n\r\n  npm test',
+  'cat log |\n  npm test',
+  '# only docs \\\n[ -n "$DOCS" ] && exit 0\nnpm test',
+  // Quotes that do not pair up hide where a command ends.
+  "cat << END\ndon't\nEND\n[ -n '$DOCS' ] && exit 0\nnpm test",
+  "cat << END\ndon't\nEND\n[ -n $DOCS ] && exit 0\necho it's\nnpm test",
+  "cat << END\ndon't\nEND\n[ -n $DOCS ] ||\necho it's\nnpm test",
+  'npm test -- -t \\"#1\\" || echo failed',
+  "set +e\nnpm test -- 'C:\\'\necho done",
 ])('a failing test command could pass: %j', (run) => {
   expect(unprovenCommands([command('npm test'), command(run)])).toEqual(['test step "Test" could pass although its test command failed']);
 });
@@ -187,6 +205,7 @@ test('continue-on-error: true is left to R2, and an expression is not proven', (
 test('a custom script, or a step that may not have run, does not show that the tests ran', () => {
   const reason = 'no step without an "if:" runs a known test command, so a failure could go unseen';
   expect(unprovenCommands([command('./ci.sh')])).toEqual([reason]);
+  expect(unprovenCommands([command('./ci.sh\necho "or run:\nnpm test"')])).toEqual([reason]);
   expect(unprovenCommands([command('npm test', { conditional: true }), command('./ci.sh')])).toEqual([reason]);
   expect(unprovenCommands([command('npm test', { conditional: true }), command('npm test')])).toEqual([]);
 });

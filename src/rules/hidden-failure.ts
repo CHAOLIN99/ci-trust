@@ -14,6 +14,9 @@ const LAUNCHERS = new Set([
 const PYTHON = /(^|\/)python[\d.]*$/;
 // Such as `[ -d web ] || exit 0`: the step passes without reaching its last command.
 const EARLY_EXIT = /\bexit\b(?!\s+[1-9])/;
+const QUOTED = /"(?:\\[^]|[^"\\])*"|'[^']*'/g;
+// A line that goes on, a comment, an escaped quote, or quoted text.
+const NOT_PLAIN = new RegExp(String.raw`\\\r?\n|(?<!\S)#.*|\\["'\\]|${QUOTED.source}`, 'g');
 const TAKES_VALUE = new Set(['workspace', 'timeout']);
 
 export function hiddenFailure(jobConclusion: string, job: JobSteps, report: Report, testCommand = ''): Finding | undefined {
@@ -49,18 +52,28 @@ export function unprovenCommands(steps: Step[], testCommand = ''): string[] {
 // and so does bash inside a condition or a list, or after `set +e`.
 function failsWithItsTests(step: Step, testCommand: string): boolean {
   const statements = unquotedStatements(step);
+  // A quote that is left has no partner, as in a text with "don't", so other quotes can be paired wrongly.
+  const paired = !/["']/.test(statements.join(' '));
   const last = statements.pop() ?? '';
   const plain = !/[|()!`]|(?<!&)&(?!&)/.test(last.replaceAll(/>&\d/g, ''));
-  return step.continueOnError !== undefined && plain && runsTests(last, testCommand) && !statements.some((statement) => mentionsTests(statement, testCommand) || EARLY_EXIT.test(statement));
+  return step.continueOnError !== undefined && plain && paired && runsTests(last, testCommand) && !statements.some((statement) => mentionsTests(statement, testCommand) || EARLY_EXIT.test(statement));
 }
 
 function mentionsTests(statement: string, testCommand: string): boolean {
   return runsTests(statement.replace(/^\s*((then|else|do)\s+)?(if|elif|while|until)\s/, ''), testCommand);
 }
 
-// Without the quotes, a `#` in a test name does not start a comment.
+// Reads the whole step at once, because quoted text can go on over several lines, as can a command after `||`.
+// What starts first counts: a `#` in a test name does not start a comment, nor an apostrophe in a comment a quote.
 function unquotedStatements(step: Step): string[] {
-  const run = step.run.split('\n').map(unquoted).join('\n');
+  const run = step.run
+    .replaceAll(NOT_PLAIN, (text) => {
+      if (/^\\["'\\]/.test(text)) return '_';
+      // More likely two apostrophes with commands in between, so the quote stays and nothing is proven.
+      if (/^["']/.test(text) && text.includes('\n') && /\|\||\bexit\b/.test(text)) return '"';
+      return /^["']/.test(text) ? unquoted(text) : '';
+    })
+    .replaceAll(/(\|\|?|&&)\s*\n/g, '$1 ');
   return statementsOf(run).filter((statement) => statement.trim() !== '');
 }
 
@@ -120,7 +133,7 @@ function wordsOf(command: string): string[] {
 
 // Quoted text is one argument, as in `python -c "import pytest"`, not a command, a comment or the end of one.
 function unquoted(command: string): string {
-  return command.replaceAll(/"(?:\\.|[^"\\])*"|'[^']*'/g, (text) => (/[\s#;]/.test(text) ? 'text' : text.slice(1, -1)));
+  return command.replaceAll(QUOTED, (text) => (/[\s#;\\]|^.+["']./.test(text) ? 'text' : text.slice(1, -1)));
 }
 
 function isPrefix(word: string): boolean {
