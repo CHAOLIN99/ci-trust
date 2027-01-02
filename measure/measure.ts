@@ -33,14 +33,10 @@ export interface Row {
 
 /** Runs the rules that need no test report on the newest green runs of one repo. */
 export async function measure({ repo, workflow, job }: Target, get: Get): Promise<Row[]> {
-  const response: unknown = JSON.parse(await get(`/repos/${repo}/actions/workflows/${workflow}/runs?status=success&per_page=${String(RUNS)}`));
-  const runs = field(response, 'workflow_runs');
-  // GitHub sometimes leaves runs out of a filtered list.
-  if (!Array.isArray(runs) || runs.length !== RUNS) throw new Error(`${repo}: GitHub did not list ${String(RUNS)} green runs; try again`);
-
-  const { read, failures } = reader(get);
+  // Only R3 and `trusted` need the uploads, and neither is measured here.
+  const { read, failures } = reader(get, () => Promise.resolve('{"total_count":0,"artifacts":[]}'));
   const rows: Row[] = [];
-  for (const listed of runs as unknown[]) {
+  for (const listed of await newestRuns(get, repo, workflow)) {
     const { run, steps, earlier } = await loadRun(read, repo, String(field(listed, 'id')), job, '');
     // Left in, a gap would look like a repo that ci-trust cannot read.
     if (failures.length > 0 || run.status !== 'read' || earlier.status !== 'read') {
@@ -49,8 +45,7 @@ export async function measure({ repo, workflow, job }: Target, get: Get): Promis
 
     const testJob = onlyJob(run, job);
     rows.push({
-      // With the attempt, because a later rerun changes what the plain link shows.
-      url: `${String(field(listed, 'html_url'))}/attempts/${String(field(listed, 'run_attempt'))}`,
+      url: runLink(listed),
       event: String(field(listed, 'event')),
       jobs: jobsNamed(run, job).length,
       ...(testJob && { conclusion: testJob.conclusion, seconds: testJob.seconds }),
@@ -69,6 +64,19 @@ export async function measure({ repo, workflow, job }: Target, get: Get): Promis
   return rows;
 }
 
+export async function newestRuns(get: Get, repo: string, workflow: string): Promise<unknown[]> {
+  const response: unknown = JSON.parse(await get(`/repos/${repo}/actions/workflows/${workflow}/runs?status=success&per_page=${String(RUNS)}`));
+  const runs = field(response, 'workflow_runs');
+  // GitHub sometimes leaves runs out of a filtered list.
+  if (!Array.isArray(runs) || runs.length !== RUNS) throw new Error(`${repo}: GitHub did not list ${String(RUNS)} green runs; try again`);
+  return runs as unknown[];
+}
+
+/** With the attempt, because a later rerun changes what the plain link shows. */
+export function runLink(listed: unknown): string {
+  return `${String(field(listed, 'html_url'))}/attempts/${String(field(listed, 'run_attempt'))}`;
+}
+
 /** R2 fires on every test command that may fail, so it finds them when every step is marked that way. */
 function hasTestCommand(job: JobSteps): boolean {
   if (job.status !== 'read') return false;
@@ -77,13 +85,11 @@ function hasTestCommand(job: JobSteps): boolean {
 }
 
 /** Asks for each path once, because neighbouring runs share most of their history. */
-function reader(get: Get): { read: Get; failures: string[] } {
+export function reader(get: Get, uploads: Get): { read: Get; failures: string[] } {
   const answers = new Map<string, Promise<string>>();
   const failures: string[] = [];
   const read = (path: string) => {
-    // Only R3 and `trusted` need the uploads, and neither is measured.
-    if (path.includes('/artifacts?')) return Promise.resolve('{"total_count":0,"artifacts":[]}');
-    const answer = answers.get(path) ?? patient(get, path).then((body) => complete(path, body)).catch((error: unknown) => {
+    const answer = answers.get(path) ?? patient(path.includes('/artifacts?') ? uploads : get, path).then((body) => complete(path, body)).catch((error: unknown) => {
       // A workflow file can be gone, for example with the fork it came from.
       if (!(path.includes('/contents/') && String(error).includes('answered 404'))) failures.push(String(error));
       throw error;

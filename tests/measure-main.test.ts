@@ -3,10 +3,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { measure } from '../measure/measure.ts';
-import { TARGETS } from '../measure/targets.ts';
+import { measureReports } from '../measure/reports.ts';
+import { REPORT_TARGETS, TARGETS } from '../measure/targets.ts';
 
 // So that no test can send a request to a real repo.
 vi.mock('../measure/measure.ts', () => ({ measure: vi.fn() }));
+vi.mock('../measure/reports.ts', () => ({ measureReports: vi.fn() }));
 
 const argv = process.argv;
 let folder: string;
@@ -46,6 +48,13 @@ test('a repo that fails does not stop the others, and only it is asked for again
   expect(JSON.parse(readFileSync(join(folder, `${String(second?.repo.replace('/', '__'))}.json`), 'utf8'))).toEqual({ ...second, rows: [row, { ...row, findings: [{ rule: 'R1', evidence: '' }] }, row] });
 
   expect(await start('secret', 'test', folder)).toEqual([first?.repo]);
+});
+
+test('a half of the repos with reports runs the rules that need one', async () => {
+  vi.mocked(measureReports).mockResolvedValue([]);
+  expect(await start('secret', 'reports-tune', folder)).toEqual([]);
+  expect(vi.mocked(measureReports).mock.calls.map(([target]) => target)).toEqual(REPORT_TARGETS.filter(({ half }) => half === 'reports-tune'));
+  expect(readdirSync(folder)).toHaveLength(6);
 });
 
 test.each([
