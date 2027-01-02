@@ -27,7 +27,7 @@ jobs:
           archive: false
           if-no-files-found: error
 
-  # Always `unknown` here, because the tests run through scripts/check.sh; it shows that the Action works on GitHub.
+  # Shows that the Action works on GitHub.
   ci-trust:
     needs: check
     if: always()
@@ -42,6 +42,7 @@ jobs:
       - uses: ./
         with:
           test-job: check
+          test-command: sh scripts/check.sh
           report: junit.xml
 
   # Outside contributors cannot add the large-pr label; agents must ask the owner first (AGENTS.md).
